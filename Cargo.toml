@@ -1,0 +1,59 @@
+[workspace]
+resolver = "2"
+members = [
+    "app",
+    "cmd-rs",
+    "cobra-rs",
+    "config-rs",
+    "coverage-rs",
+    "crates/awscore",
+    "crates/azidentity",
+    "crates/gcpauth",
+    "crates/godiag",
+    "crates/goexec",
+    "crates/gohttp",
+    "crates/gojson",
+    "crates/gonet",
+    "crates/goslog",
+    "crates/gostack",
+    "crates/gostdio",
+    "crates/gosys",
+    "crates/gotemplate",
+    "crates/goyaml",
+    "crates/sqlite-catalog",
+    "crates/tbls-expr",
+    "datasource-github-rs",
+    "datasource-http-rs",
+    "datasource-rs",
+    "drivers-bq-rs",
+    "drivers-clickhouse-rs",
+    "drivers-databricks-rs",
+    "drivers-dynamo-rs",
+    "drivers-mongodb-rs",
+    "drivers-mssql-rs",
+    "drivers-mysql-rs",
+    "drivers-postgres-rs",
+    "drivers-snowflake-rs",
+    "drivers-spanner-rs",
+    "drivers-sqlite-rs",
+    "output-gviz-rs",
+    "output-md-rs",
+    "output-rs",
+    "output-xlsx-rs",
+    "output-yaml-rs",
+    "schema-rs",
+]
+exclude = [
+    "vendor/graphviz-pure-core-1.2.0",
+    "vendor/libyaml-safer",
+    "vendor/tlskit",
+]
+
+[patch.crates-io]
+graphviz-pure-core = { path = "vendor/graphviz-pure-core-1.2.0" }
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+strip = "symbols"
