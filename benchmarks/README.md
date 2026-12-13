@@ -1,9 +1,12 @@
-# Benchmarks: Go tbls vs the Rust port (after the migration)
+# Benchmarks: Go tbls vs rust-tbls
 
-Run on 2026-12-13 for the plan in ` ("Pending: benchmark Go vs Rust after the
-migration"). Both builds are compared as shipped. Raw data, scripts and charts are in
-[`benchmarks/`](benchmarks/). Before anything was timed, each Go/Rust pair was checked to give
-the same output.
+Historical baseline measurements recorded on 2026-12-13 comparing upstream `k1LoW/tbls` (commit
+`96cf3c7b`, Go 1.27.3 release build) against the standalone `rust-tbls` release binary (rustc
+1.97.0). Both builds are compared as shipped. Raw data, reproducibility scripts, and SVG charts
+are in this directory (`raw/`, `scripts/`, `charts/`). Before timing, each Go/Rust pair was
+checked to produce identical output. Measurements below represent the initial compatibility
+baseline and are kept distinct from any benchmarks reproduced later against standalone `rust-tbls`
+releases.
 
 **Short version.** The Rust binary starts 15 to 20 times faster (4 ms warm and 17 ms cold for
 `tbls version`, against 75 ms and 244 ms for Go). It uses 4 to 9 times less memory on small

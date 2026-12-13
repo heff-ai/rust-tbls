@@ -11,8 +11,8 @@ Raw data goes to raw/: hf_<case>.json (hyperfine) and rusage.csv (one row per ru
 import csv, filecmp, hashlib, json, os, shutil, subprocess, sys, time
 
 B = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REPO = "/home/user/tbls"
-HF = f"{B}/tools/bin/hyperfine"
+REPO = os.environ.get("TBLS_REPO", os.path.dirname(B))
+HF = os.environ.get("HYPERFINE", shutil.which("hyperfine") or f"{B}/tools/bin/hyperfine")
 RAW = f"{B}/raw"
 O = f"{B}/o"
 CFG = f"{B}/bench.yml"
