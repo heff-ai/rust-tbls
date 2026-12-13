@@ -10,13 +10,13 @@ from html import escape
 RAW, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
 # reference categorical palette (light / dark), fixed order: Go, Rust, Rust LTO
-COL = {"Go": ("#257de0", "#338ced"), "Rust": ("#f47230", "#e76624"), "Rust LTO": ("#00b894", "#00a888")}
+COL = {"Go": ("#0072B2", "#4DA3E0"), "Rust": ("#D55E00", "#E67E22"), "Rust LTO": ("#00876A", "#00A888")}
 STYLE = """<style>
-  .bg{fill:#ffffff} .t{fill:#191919;font:13px sans-serif} .s{fill:#666666;font:11px sans-serif}
-  .h{fill:#191919;font:bold 15px sans-serif} .g{stroke:#e5e5e5;stroke-width:1} .ax{stroke:#999999;stroke-width:1}
+  .bg{fill:#ffffff} .t{fill:#0d1117;font:13px sans-serif} .s{fill:#666666;font:11px sans-serif}
+  .h{fill:#0d1117;font:bold 15px sans-serif} .g{stroke:#e5e5e5;stroke-width:1} .ax{stroke:#999999;stroke-width:1}
   .ref{stroke:#666666;stroke-width:1.5;stroke-dasharray:4 3}
   %s
-  @media (prefers-color-scheme: dark){ .bg{fill:#191919} .t,.h{fill:#efefef} .s{fill:#9c9c9c} .g{stroke:#333333} %s }
+  @media (prefers-color-scheme: dark){ .bg{fill:#0d1117} .t,.h{fill:#efefef} .s{fill:#9c9c9c} .g{stroke:#333333} %s }
 </style>"""
 
 

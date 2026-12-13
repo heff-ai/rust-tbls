@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="669" viewBox="0 0 900 669" role="img" aria-label="Rust release vs Rust lto=fat/codegen-units=1 vs Go (median wall time)">
 <style>
   .bg{fill:#ffffff} .t{fill:#191919;font:13px sans-serif} .s{fill:#666666;font:11px sans-serif}
-  .h{fill:#191919;font:bold 15px sans-serif} .g{stroke:#e5e5e5;stroke-width:1} .ax{stroke:#999999;stroke-width:1}
+  .h{fill:#191919;font:bold 15px sans-serif} .g{stroke:#e5e5e5;stroke-width:1} .ax{stroke:#767676;stroke-width:1}
   .ref{stroke:#666666;stroke-width:1.5;stroke-dasharray:4 3}
-  .c0{fill:#257de0} .c1{fill:#f47230} .c2{fill:#00b894}
-  @media (prefers-color-scheme: dark){ .bg{fill:#191919} .t,.h{fill:#efefef} .s{fill:#9c9c9c} .g{stroke:#333333} .c0{fill:#338ced} .c1{fill:#e76624} .c2{fill:#00a888} }
+  .c0{fill:#0072B2} .c1{fill:#D55E00} .c2{fill:#00876A}
+  @media (prefers-color-scheme: dark){ .bg{fill:#0d1117} .t,.h{fill:#efefef} .s{fill:#9c9c9c} .g{stroke:#333333} .c0{fill:#4DA3E0} .c1{fill:#E67E22} .c2{fill:#00A888} }
 </style>
 <rect class="bg" width="900" height="669"/>
 <text class="h" x="16" y="24">Rust release vs Rust lto=fat/codegen-units=1 vs Go (median wall time)</text>

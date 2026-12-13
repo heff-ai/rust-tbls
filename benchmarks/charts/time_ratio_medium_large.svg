@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1223" viewBox="0 0 900 1223" role="img" aria-label="Execution time, Rust / Go (median wall time) - medium (~200 tables) and very large (~5,000 tables) schemas">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1223" viewBox="0 0 900 1223" role="img" aria-label="Execution time ratio, Rust / Go - medium (~200) and very large (~5,000) schemas">
 <style>
   .bg{fill:#ffffff} .t{fill:#191919;font:13px sans-serif} .s{fill:#666666;font:11px sans-serif}
-  .h{fill:#191919;font:bold 15px sans-serif} .g{stroke:#e5e5e5;stroke-width:1} .ax{stroke:#999999;stroke-width:1}
+  .h{fill:#191919;font:bold 15px sans-serif} .g{stroke:#e5e5e5;stroke-width:1} .ax{stroke:#767676;stroke-width:1}
   .ref{stroke:#666666;stroke-width:1.5;stroke-dasharray:4 3}
-  .c0{fill:#257de0} .c1{fill:#f47230} .c2{fill:#00b894}
-  @media (prefers-color-scheme: dark){ .bg{fill:#191919} .t,.h{fill:#efefef} .s{fill:#9c9c9c} .g{stroke:#333333} .c0{fill:#338ced} .c1{fill:#e76624} .c2{fill:#00a888} }
+  .c0{fill:#0072B2} .c1{fill:#D55E00} .c2{fill:#00876A}
+  @media (prefers-color-scheme: dark){ .bg{fill:#0d1117} .t,.h{fill:#efefef} .s{fill:#9c9c9c} .g{stroke:#333333} .c0{fill:#4DA3E0} .c1{fill:#E67E22} .c2{fill:#00A888} }
 </style>
 <rect class="bg" width="900" height="1223"/>
-<text class="h" x="16" y="24">Execution time, Rust / Go (median wall time) - medium (~200 tables) and very large (~5,000 tables) schemas</text>
+<text class="h" x="16" y="24">Execution time ratio, Rust / Go - medium (~200) and very large (~5,000) schemas</text>
 <text class="s" x="16" y="42">below 1.00 = Rust faster, above = Rust slower (dashed line = parity; log scale)</text>
 <rect class="c1" x="250" y="52" width="10" height="10" rx="2"/><text class="t" x="264" y="61">Rust</text>
 <line class="g" x1="250.0" y1="66" x2="250.0" y2="1189"/>
