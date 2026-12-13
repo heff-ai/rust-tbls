@@ -1,7 +1,7 @@
-//! The SQL functions of the Go build (func.c, printf.c, date.c of SQLite 3.54.1) for the
-//! read-only evaluator. Functions that need machinery this crate does not have (JSON, the
-//! FTS/R-Tree auxiliary functions, extension loading, compile options) answer
-//! `Unsupported`; see `rust/research/fts5-config-view.md`.
+//! The SQL functions of the Go build (func.c, printf.c of SQLite 3.54.1, the rtree and
+//! compile-option functions, go-sqlite3's user-authentication callbacks) for the read-only
+//! evaluator; JSON is in [`super::json`], date and time in [`super::date`]. The FTS auxiliary
+//! functions fail outside a full-text query as in SQLite (`unable to use function ...`).
 
 use std::cmp::Ordering;
 
@@ -1009,10 +1009,12 @@ pub(crate) fn printf(args: &[V]) -> Result<V, Error> {
                                 if ch > 0x1f {
                                     b.push(ch);
                                 } else if (1u32 << ch) & 0x3700 != 0 {
-                                    b.push(b"btn?fr".get(usize::from(ch - 8)).copied().unwrap_or(b'?'));
+                                    b.push(
+                                        b"btn?fr".get(usize::from(ch - 8)).copied().unwrap_or(b'?'),
+                                    );
                                 } else {
                                     b.extend_from_slice(b"u00");
-                                    b.push(HX[usize::from(ch >> 4)]);
+                                    b.push(HX.get(usize::from(ch >> 4)).copied().unwrap_or(b'0'));
                                     b.push(HX.get(usize::from(ch & 0xf)).copied().unwrap_or(b'0'));
                                 }
                             } else {

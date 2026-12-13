@@ -159,6 +159,8 @@ impl Session {
                     next_protos: vec!["h2".into()],
                     ..gohttp::tls::Config::default()
                 };
+                // grpc-go `credentials.NewTLS` with TLS 1.3 as the minimum: no CBC suite to
+                // offer, so no second connection (a TLS 1.2 server fails as in Go).
                 let conn = gohttp::tls::client(gohttp::tls::TcpConn::new(tcp), &cfg).map_err(|e| {
                     crate::h2bidi::rpc_error(
                         14,
@@ -254,7 +256,7 @@ impl Session {
         digest: &[u8],
         opts: SignOpts,
     ) -> Result<Vec<u8>, String> {
-        let alg = signature_algorithm(leaf, opts)?;
+        let alg = signature_algorithm(leaf.public_key_algorithm, opts)?;
         let field = match alg {
             1 | 4 | 7 => 5,
             2 | 5 | 8 => 6,
@@ -299,10 +301,13 @@ impl Session {
 }
 
 /// `getSignatureAlgorithm` (the `SignatureAlgorithm` enum value).
-fn signature_algorithm(leaf: &gohttp::x509::Certificate, opts: SignOpts) -> Result<u64, String> {
+fn signature_algorithm(
+    alg: gohttp::x509::PublicKeyAlgorithm,
+    opts: SignOpts,
+) -> Result<u64, String> {
     use gohttp::x509::PublicKeyAlgorithm as P;
     let unknown = || "unknown signature algorithm".to_string();
-    match leaf.public_key_algorithm {
+    match alg {
         P::Rsa => match opts {
             SignOpts::Pss(Hash::Sha256) => Ok(7),
             SignOpts::Pss(Hash::Sha384) => Ok(8),
@@ -417,6 +422,34 @@ mod tests {
             "bigquery.mtls.googleapis.com"
         );
         assert_eq!(server_name_of("x"), "x");
+    }
+
+    /// s2a-go's `getSignatureAlgorithm`: crypto/tls's TLS 1.0/1.1 requests (`crypto.MD5SHA1`
+    /// for RSA, `crypto.SHA1` for ECDSA) are refused with Go's text, as Go's S2A signer does.
+    #[test]
+    fn signature_algorithms_as_go() {
+        use gohttp::x509::PublicKeyAlgorithm as P;
+        let unknown = Err("unknown signature algorithm".to_string());
+        assert_eq!(
+            signature_algorithm(P::Rsa, SignOpts::Hash(Hash::Md5Sha1)),
+            unknown
+        );
+        assert_eq!(
+            signature_algorithm(P::Ecdsa, SignOpts::Hash(Hash::Sha1)),
+            unknown
+        );
+        assert_eq!(
+            signature_algorithm(P::Rsa, SignOpts::Hash(Hash::Sha256)),
+            Ok(1)
+        );
+        assert_eq!(
+            signature_algorithm(P::Rsa, SignOpts::Pss(Hash::Sha512)),
+            Ok(9)
+        );
+        assert_eq!(
+            signature_algorithm(P::Ecdsa, SignOpts::Hash(Hash::Sha384)),
+            Ok(5)
+        );
     }
 
     #[test]

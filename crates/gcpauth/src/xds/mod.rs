@@ -509,6 +509,8 @@ pub fn resolve(
         next_protos: vec!["h2".into()],
         ..gohttp::tls::Config::default()
     };
+    // grpc-go `credentials.NewTLS`: only HTTP/2-permitted (AEAD) suites, as rustls offers, so
+    // no second connection with CBC suites.
     let tls = gohttp::tls::client(gohttp::tls::TcpConn::new(tcp), &cfg).map_err(|e| {
         let t = match e {
             gohttp::Error::Go(t) | gohttp::Error::Unsupported(t) => t,
