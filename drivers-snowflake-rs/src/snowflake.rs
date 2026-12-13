@@ -64,6 +64,8 @@ impl Snowflake {
     /// `(*Snowflake).Info`.
     pub fn info(&mut self) -> Result<Driver> {
         let rows = self.db.query("SELECT CURRENT_VERSION();", &[])?;
+        // QueryRow(...).Scan: one Next, then Close.
+        rows.finish_after_first();
         if rows.rows.is_empty() {
             // Row.Scan: the rows' error, else ErrNoRows.
             if let Some(e) = rows.err {
@@ -86,6 +88,8 @@ impl Snowflake {
             .db
             .query_held(TABLES_SQL, &[Arg::Text(s.name.clone())])?;
         let r = self.tables(s, &table_rows);
+        // `defer tableRows.Close()`
+        table_rows.close();
         self.db.release(held);
         let tables = r?;
         s.tables.clear();
@@ -106,7 +110,9 @@ impl Snowflake {
         table_rows: &crate::conn::Rows,
     ) -> Result<Vec<(Table, Vec<Column>)>> {
         let mut tables = Vec::new();
+
         for i in 0..table_rows.rows.len() {
+            table_rows.next_row(i);
             let v = scan(table_rows, i, &[Dest::Str, Dest::Str, Dest::NullStr])?;
             let mut it = v.into_iter();
             let table_name = it.next().flatten().unwrap_or_default();
@@ -132,16 +138,23 @@ impl Snowflake {
                     ],
                 )?;
                 for j in 0..defs.rows.len() {
-                    let v = scan(&defs, j, &[Dest::Str])?;
+                    defs.next_row(j);
+                    let v = scan(&defs, j, &[Dest::Str]);
+                    let v = deferred_close(v, &[&defs])?;
                     table.def = v.into_iter().next().flatten().unwrap_or_default();
                 }
+                defs.finish();
             }
-            let col_rows = self.db.query(
-                COLUMNS_SQL,
-                &[Arg::Text(s.name.clone()), Arg::Text(table_name.clone())],
+            let col_rows = deferred_close(
+                self.db.query(
+                    COLUMNS_SQL,
+                    &[Arg::Text(s.name.clone()), Arg::Text(table_name.clone())],
+                ),
+                &[],
             )?;
             let mut columns = Vec::new();
             for j in 0..col_rows.rows.len() {
+                col_rows.next_row(j);
                 let v = scan(
                     &col_rows,
                     j,
@@ -152,7 +165,8 @@ impl Snowflake {
                         Dest::Str,
                         Dest::NullStr,
                     ],
-                )?;
+                );
+                let v = deferred_close(v, &[&col_rows])?;
                 let mut it = v.into_iter();
                 let name = it.next().flatten().unwrap_or_default();
                 let default = it.next().flatten();
@@ -168,10 +182,23 @@ impl Snowflake {
                     ..Default::default()
                 });
             }
+            col_rows.finish();
             tables.push((table, columns));
         }
+        table_rows.finish();
         Ok(tables)
     }
+}
+
+/// On an error return, the rows still open are closed (Go's deferred `Close` calls run
+/// before the function returns; closing rows read to the end does nothing).
+fn deferred_close<T>(r: Result<T>, open: &[&crate::conn::Rows]) -> Result<T> {
+    if r.is_err() {
+        for rows in open.iter().rev() {
+            rows.close();
+        }
+    }
+    r
 }
 
 #[cfg(test)]

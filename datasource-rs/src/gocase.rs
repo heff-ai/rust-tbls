@@ -25,10 +25,27 @@ fn to(case: usize, r: char) -> char {
     char::from_u32(mapped).unwrap_or(r)
 }
 
+/// Go `strings.Map(unicode.To{Upper,Lower}, s)` for a string holding [`crate::gobytes`]
+/// escapes: each byte that is not UTF-8 becomes U+FFFD (`Map` writes `RuneError`).
+fn map_go_bytes(case: usize, s: &str) -> String {
+    let b = crate::gobytes::unescape(s);
+    let mut out = String::with_capacity(b.len());
+    let mut i = 0;
+    while let Some(rest) = b.get(i..).filter(|r| !r.is_empty()) {
+        let (c, w) = gojson::decode_rune(rest);
+        out.push(to(case, c));
+        i += w.max(1);
+    }
+    crate::gobytes::escape(out.as_bytes())
+}
+
 /// Go `strings.ToUpper(s)`.
 pub fn to_upper(s: &str) -> String {
     if s.is_ascii() {
         return s.to_ascii_uppercase();
+    }
+    if crate::gobytes::has_escapes(s) {
+        return map_go_bytes(0, s);
     }
     s.chars().map(|r| to(0, r)).collect()
 }
@@ -38,19 +55,10 @@ pub fn to_lower(s: &str) -> String {
     if s.is_ascii() {
         return s.to_ascii_lowercase();
     }
-    s.chars().map(|r| to(1, r)).collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Values printed by Go 1.27.3 (`strings.ToUpper` / `strings.ToLower`).
-    #[test]
-    fn as_go() {
-        assert_eq!(to_upper("aws_ß_é_ǆ_ŉ_ﬀ_ı_ſ_ǅ"), "AWS_ß_É_Ǆ_ŉ_ﬀ_I_S_Ǆ");
-        assert_eq!(to_lower("ENCRYPT_É_Ǆ_İ_Ω_K_ǅ"), "encrypt_é_ǆ_i_ω_k_ǆ");
+    if crate::gobytes::has_escapes(s) {
+        return map_go_bytes(1, s);
     }
+    s.chars().map(|r| to(1, r)).collect()
 }
 
 pub(crate) const CASE_RANGES: &[(u32, u32, [i32; 3])] = &[
@@ -391,3 +399,15 @@ pub(crate) const CASE_RANGES: &[(u32, u32, [i32; 3])] = &[
     (0x1E900, 0x1E921, [0, 34, 0]),
     (0x1E922, 0x1E943, [-34, 0, -34]),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Values printed by Go 1.27.3 (`strings.ToUpper` / `strings.ToLower`).
+    #[test]
+    fn as_go() {
+        assert_eq!(to_upper("aws_ß_é_ǆ_ŉ_ﬀ_ı_ſ_ǅ"), "AWS_ß_É_Ǆ_ŉ_ﬀ_I_S_Ǆ");
+        assert_eq!(to_lower("ENCRYPT_É_Ǆ_İ_Ω_K_ǅ"), "encrypt_é_ǆ_i_ω_k_ǆ");
+    }
+}

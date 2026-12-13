@@ -7,7 +7,8 @@ Rust port of tbls' DSN layer:
  preparation of `azuresql.go`, `mongo.go`, `aws.go`, `gcp.go` and `databricks.go` up
  to the point where they connect;
 - `datasource/ssl.go`: `dsn.tls` validation and the postgres / SQL Server query rewrite
- (MySQL TLS registers a `crypto/tls` config with the Go driver: `Unsupported`);
+ (MySQL TLS registers a `crypto/tls` config with the MySQL driver crate through
+ `analyze_with_mysql_tls`);
 - `internal/dburlscheme`: the scheme registrations tbls applies to dburl;
 - `github.com/xo/dburl` v0.58.0: `Parse`, `URL.String`, `URL.Short`, `%#v` of a URL,
  `SchemeType` (file-system based), the scheme/alias table and the generators tbls
@@ -22,8 +23,54 @@ schema for `json://`, or what to open (`SqlTarget` with `DriverKind`, the `datab
 driver name, the driver DSN and the schema name; or the parameters of Azure SQL,
 MongoDB, DynamoDB, BigQuery, Spanner, Databricks, or the external driver binary).
 
-Every error is `Error::Go(msg)` (exactly Go's `err.Error()`) or `Error::Unsupported`
-(fall back to the Go original). See `tests/fixtures/README.md` for the proof.
+Every error is `Error::Go(msg)` (exactly Go's `err.Error()`); `Error::Unsupported` is left
+only for recorded Go crashes (D7, `godiag`), internal invariants and the one cross-crate
+case below. See `tests/fixtures/README.md` for the proof.
+
+## Compatibility notes
+
+- `http(s)://` and `github://` without `dsn.tls` are `Analysis::HttpResource` /
+ `Analysis::GitHubContent` (the caller runs them; cmd-rs does before calling `analyze`).
+- Non-ASCII DSN keys and values: Go's `strings.ToUpper` / `ToLower` (simple case mappings,
+ `src/gocase.rs`, Go 1.27.3's `unicode.CaseRanges`, Unicode 17): `dynamodb://r?aws_é=1` sets
+ `AWS_É`; SQL Server keys and `encrypt` fold as in Go.
+- `strconv.Quote` with Go's `IsPrint` tables (`gojson::quote`) everywhere (`%q`, `%#v`).
+- Bracketed hosts: `netip.ParseAddr` with Go's texts (`invalid host: ParseAddr("1::2::3"):
+ multiple :: in address (at ":3")`).
+- `%#v` of a `*dburl.URL` with user info prints the fixed placeholder
+ `(*url.Userinfo)(0xc000010000)` where Go prints a heap address (G).
+- `json://` on a FIFO, character device or socket (`json://<(cmd)`, `/dev/stdin`): read like
+ `json.Decoder` reads it, up to the end of the first value (no wait for the writer to close).
+- Open/stat/read errors: every errno worded with gosys' table.
+- External drivers on windows (`safeexec.LookPath` with `PATHEXT`), and a `PATH` that is not
+ UTF-8 searched byte for byte (U+10FF80.. escapes as in `config_rs::argbytes`).
+- `dburl.Parse` recursion is bounded (every chain ends within three steps; Go's fate past the
+ guard would be its stack overflow, D7).
+
+- Go strings that are not UTF-8 (`src/gobytes.rs`, 's escapes: byte b is U+10FF00+b,
+ a real U+10FF80..U+10FFFF is carried byte by byte). Percent-decoding that yields such
+ bytes (`pg://h/db?application_name=%FF`, `my://u:p%E9@h/db`) keeps them, as Go does
+ (formerly declined); escaping, `Values.Encode` key order, `%q`/`%#v` (`"\xff"`) and
+ `strings.ToUpper`/`ToLower` (U+FFFD per invalid byte) work on Go's bytes, so front-door
+ DSNs with argument bytes print Go's `%#v` too. DSN corpus: 0 mismatches, the 135 `%FF`
+ records no longer declined (`dsn_unsupported.txt`: 150 -> 15, the 15 being library calls
+ without the MySQL TLS registration). Driver DSNs hand such bytes on as escapes: a driver
+ must write `gobytes::unescape` bytes on the wire to send Go's exact bytes (reported:
+ drivers-mysql-rs, drivers-postgres-rs and the other DSN drivers). The helpers other crates
+ call keep their UTF-8 contract (`neturl::query_unescape` / `path_unescape` answer
+ `Unsupported` for such bytes, which drivers-sqlite-rs turns into Go's bytes itself;
+ `goquote::go_quote` quotes UTF-8); `query_unescape_go`, `path_unescape_go` and
+ `go_quote_go` are the Go-byte forms.
+
+Left as `Unsupported` (need other crates; reported): a SQLite file name holding such bytes
+(`sq:/tmp/a%FF.db`: drivers-sqlite-rs would open or create the file named by the escapes'
+UTF-8, not Go's; lifted once it opens `gobytes::unescape(name)`, , the stop cmd-rs has for
+escaped runs), and a `tbls-driver-*` found in a `PATH`
+directory whose name is not UTF-8. `look_path` finds it (Go's bytes, `gobytes` escapes);
+running it needs cmd-rs's `extdriver` to start `gobytes::unescape(bin)` with
+`goexec::run_spec` (byte paths) instead of `run_capture_stdout(&str)`. `analyze` /
+`analyze_with_path` without the MySQL TLS registration (library callers only; the front door
+always passes it) is an internal error, never Go.
 
 ## Compatibility notes
 

@@ -12,7 +12,6 @@ use crate::env::ClientEnv;
 use crate::errors::{
     ERR_CODE_FAILED_TO_CONNECT, ERR_CODE_SERVICE_UNAVAILABLE, ERR_FAILED_TO_AUTH, Error, Result,
     SQL_STATE_CONNECTION_REJECTED, SQL_STATE_CONNECTION_WAS_NOT_ESTABLISHED, SnowflakeError, go,
-    unsupported,
 };
 use crate::gojson::{JsonWriter, field, field_bool, field_i64, field_str};
 use crate::responses::{
@@ -29,6 +28,8 @@ pub struct AuthData {
     pub session_id: i64,
     /// `parameters` as (name, value) with Go's `populateSessionParameters` formatting.
     pub parameters: Vec<(String, String)>,
+    /// `%#v` of `parameters`.
+    pub parameters_sharp: String,
 }
 
 /// Format a `nameValueParameter.Value` (`any` from JSON) as `populateSessionParameters`.
@@ -58,6 +59,30 @@ pub fn parameters(list: Option<&Value>) -> Vec<(String, String)> {
             (name, value)
         })
         .collect()
+}
+
+/// `%#v` of the `[]nameValueParameter` of a response (`populateSessionParameters`' trace
+/// line).
+pub fn parameters_sharp(list: Option<&Value>) -> String {
+    match list {
+        Some(Value::Array(a)) => {
+            let parts: Vec<String> = a
+                .iter()
+                .map(|p| {
+                    let name = field_str(p, &NAME_VALUE_PARAMETER, "name");
+                    let value = field(p, &NAME_VALUE_PARAMETER, "value")
+                        .map(crate::gofmt::json_sharp_v)
+                        .unwrap_or_else(|| "interface {}(nil)".into());
+                    format!(
+                        "gosnowflake.nameValueParameter{{Name:{}, Value:{value}}}",
+                        gojsonc::quote::quote_str(&name)
+                    )
+                })
+                .collect();
+            format!("[]gosnowflake.nameValueParameter{{{}}}", parts.join(", "))
+        }
+        _ => "[]gosnowflake.nameValueParameter(nil)".into(),
+    }
 }
 
 /// The login inputs that do not change between attempts.
@@ -160,26 +185,59 @@ fn file_mode_string(perm: u32) -> String {
     s
 }
 
-/// `sfconfig.ReadToken` (Unix).
+/// Go's `os.Getwd`: `$PWD` when it names the current directory, else `getcwd`.
+pub fn go_getwd() -> std::result::Result<String, String> {
+    if let Some(pwd) = std::env::var_os("PWD")
+        && let Some(p) = pwd.to_str()
+        && std::path::Path::new(p).is_absolute()
+    {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if let (Ok(a), Ok(b)) = (std::fs::metadata(p), std::fs::metadata("."))
+                && a.dev() == b.dev()
+                && a.ino() == b.ino()
+            {
+                return Ok(p.to_string());
+            }
+        }
+    }
+    match std::env::current_dir() {
+        Ok(d) => Ok(d.to_string_lossy().into_owned()),
+        Err(e) => Err(format!(
+            "getwd: {}",
+            gosys::errno::io_errno_text(&e).unwrap_or_else(|| e.to_string())
+        )),
+    }
+}
+
+/// `sfconfig.ReadToken`: the file's bytes as a Go string ( escapes where they are not
+/// UTF-8), after `ValidateFilePermission` (not on windows).
 fn read_token(path: &str) -> Result<String> {
+    let p = if gosys::filepath::is_abs(path) {
+        path.to_string()
+    } else {
+        let wd = go_getwd().map_err(go)?;
+        gosys::filepath::join(&[&wd, path])
+    };
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let p = if path.starts_with('/') {
-            path.to_string()
-        } else {
-            let cwd = std::env::current_dir()
-                .map_err(|e| unsupported(format!("current directory: {e}")))?;
-            datasource_rs::gopath::clean(&format!("{}/{path}", cwd.to_string_lossy()))
-        };
-        let md = std::fs::metadata(&p).map_err(|_| {
-            unsupported("tokenFilePath that cannot be stat'ed (Go's *PathError text)")
-        })?;
+        let md = std::fs::metadata(crate::easylog::go_path(&p))
+            .map_err(|e| go(crate::easylog::path_error("stat", &p, &e)))?;
         let perm = md.permissions().mode() & 0o777;
-        if std::env::var_os("SKIP_WARNING_FOR_READ_PERMISSIONS_ON_CONFIG_FILE").is_none()
+        if std::env::var_os("SKIP_WARNING_FOR_READ_PERMISSIONS_ON_CONFIG_FILE")
+            .is_none_or(|v| v.is_empty())
             && perm & 0o044 != 0
         {
-            // Warn level: not printed at tbls' error level.
+            crate::log::global().warn(
+                "connection_configuration.go:415",
+                &format!(
+                    "file '{p}' is readable by someone other than the owner. Your Permission: {}. If you want to disable this warning, either remove read permissions from group and others or set the environment variable SKIP_WARNING_FOR_READ_PERMISSIONS_ON_CONFIG_FILE to true",
+                    file_mode_string(perm)
+                ),
+                None,
+            );
         }
         if perm & 0o111 != 0 {
             return Err(SnowflakeError::new(
@@ -201,15 +259,57 @@ fn read_token(path: &str) -> Result<String> {
             )
             .into());
         }
-        let data = std::fs::read(&p)
-            .map_err(|_| unsupported("tokenFilePath that cannot be read (Go's *PathError text)"))?;
-        String::from_utf8(data).map_err(|_| unsupported("non-UTF-8 token file"))
     }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
-        Err(unsupported("tokenFilePath outside Unix"))
+    let data = gosys::osfile::read_file(&p).map_err(|e| go(e.text().to_string()))?;
+    Ok(schema_rs::gostr::from_go_bytes(&data).into_owned())
+}
+
+/// `spcs.GetToken`: inside Snowpark Container Services (`SNOWFLAKE_RUNNING_INSIDE_SPCS` not
+/// empty), the service token from `/snowflake/session/spcs_token` (`strings.TrimSpace`), read
+/// for every login request; empty otherwise or when it cannot be read (logged).
+pub fn spcs_token(lg: &crate::log::Logger) -> Vec<u8> {
+    if std::env::var_os("SNOWFLAKE_RUNNING_INSIDE_SPCS").is_none_or(|v| v.is_empty()) {
+        return Vec::new();
     }
+    const PATH: &str = "/snowflake/session/spcs_token";
+    match gosys::osfile::read_file(PATH) {
+        Ok(b) => go_trim_space(&b).to_vec(),
+        Err(e) => {
+            lg.warn(
+                "token.go:35",
+                &format!("Failed to read SPCS token from \"{PATH}\": {}", e.text()),
+                None,
+            );
+            Vec::new()
+        }
+    }
+}
+
+/// Go `strings.TrimSpace` over bytes (Unicode white space at both ends; an invalid byte
+/// ends the trim).
+pub fn go_trim_space(b: &[u8]) -> &[u8] {
+    let mut start = 0;
+    while start < b.len() {
+        let (c, n) = gojsonc::decode_rune(&b[start..]);
+        if (c == '\u{fffd}' && n == 1) || !c.is_whitespace() {
+            break;
+        }
+        start += n;
+    }
+    let mut end = b.len();
+    while end > start {
+        // the last rune
+        let mut k = end - 1;
+        while k > start && (b[k] & 0xC0) == 0x80 && end - k < 4 {
+            k -= 1;
+        }
+        let (c, n) = gojsonc::decode_rune(&b[k..end]);
+        if k + n != end || (c == '\u{fffd}' && n == 1) || !c.is_whitespace() {
+            break;
+        }
+        end = k;
+    }
+    &b[start..end]
 }
 
 fn unix_now() -> i64 {
@@ -246,6 +346,8 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
     let mut provider = String::new();
     let mut proof_key = String::new();
     let mut oauth_type = "";
+    let lg = &rest.logger;
+    let spcs = spcs_token(lg);
     let passcode_fields = |ext_authn: &mut &str, passcode: &mut String| {
         if cfg.passcode_in_password {
             *ext_authn = "passcode";
@@ -265,9 +367,8 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
         }
         AuthType::Okta => {
             let saml = crate::okta::authenticate_by_saml(rest, input)?;
-            raw_saml = String::from_utf8(saml).map_err(|_| {
-                unsupported("a non-UTF-8 SAML response (json.Marshal of the string)")
-            })?;
+            // string(samlResponse): Go's bytes.
+            raw_saml = schema_rs::gostr::from_go_bytes(&saml).into_owned();
         }
         AuthType::Jwt => {
             authenticator = "SNOWFLAKE_JWT";
@@ -277,14 +378,16 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
                 ));
             };
             token = crate::jwt::prepare_jwt_token(
+                lg,
                 der,
                 &cfg.account,
                 &cfg.user,
                 unix_now(),
-                cfg.jwt_expire_timeout.as_secs() as i64,
+                cfg.jwt_expire_timeout.0.div_euclid(1_000_000_000),
             )?;
         }
         AuthType::Pat => {
+            lg.info("auth.go:476", "Programmatic access token", None);
             authenticator = "PROGRAMMATIC_ACCESS_TOKEN";
             login_name = cfg.user.clone();
             token = get_token(cfg).map_err(|e| match e {
@@ -293,11 +396,13 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
             })?;
         }
         AuthType::Snowflake => {
+            lg.debug("auth.go:484", "Username and password", None);
             login_name = cfg.user.clone();
             password = cfg.password.clone();
             passcode_fields(&mut ext_authn, &mut passcode);
         }
         AuthType::UsernamePasswordMfa => {
+            lg.debug("auth.go:495", "Username and password MFA", None);
             login_name = cfg.user.clone();
             password = cfg.password.clone();
             if !input.mfa_token.is_empty() {
@@ -307,6 +412,7 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
             }
         }
         AuthType::OAuthClientCredentials => {
+            lg.debug("auth.go:516", "OAuth client credentials", None);
             oauth_type = "OAUTH_CLIENT_CREDENTIALS";
             token = crate::oauth::authenticate_by_client_credentials(
                 cfg,
@@ -320,15 +426,13 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
                 authenticator = "ID_TOKEN";
                 token = input.browser.id_token.clone();
             } else {
-                proof_key = String::from_utf8(input.browser.proof_key.clone())
-                    .map_err(|_| unsupported("a non-UTF-8 proof key"))?;
-                token = String::from_utf8(input.browser.saml_response.clone()).map_err(|_| {
-                    unsupported("a non-UTF-8 SAML token (json.Marshal of the string)")
-                })?;
+                proof_key = schema_rs::gostr::from_go_bytes(&input.browser.proof_key).into_owned();
+                token = schema_rs::gostr::from_go_bytes(&input.browser.saml_response).into_owned();
                 authenticator = "EXTERNALBROWSER";
             }
         }
         AuthType::OAuthAuthorizationCode => {
+            lg.debug("auth.go:508", "OAuth authorization code", None);
             oauth_type = "OAUTH_AUTHORIZATION_CODE";
             token = crate::oauth::authenticate_by_authorization_code(
                 rest,
@@ -338,6 +442,7 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
             login_name = cfg.user.clone();
         }
         AuthType::WorkloadIdentityFederation => {
+            lg.debug("auth.go:528", "Workload Identity Federation", None);
             let a = crate::wif::get_attestation(
                 cfg,
                 &crate::wif::Clients {
@@ -349,10 +454,19 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
             token = a.credential;
             provider = a.provider_type;
         }
-        other => {
-            return Err(unsupported(format!("authenticator {}", other.as_str())));
-        }
+        // TOKENACCESSOR returned before the request (authenticate).
+        AuthType::TokenAccessor => {}
     }
+    lg.debug(
+        "auth.go:542",
+        &format!(
+            "Request body is created for the authentication. Authenticator: {}, User: {}, Account: {}",
+            cfg.authenticator.as_str(),
+            cfg.user,
+            cfg.account
+        ),
+        None,
+    );
     if !login_name.is_empty() {
         w.key("LOGIN_NAME");
         w.string(&login_name);
@@ -363,7 +477,7 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
     }
     if !raw_saml.is_empty() {
         w.key("RAW_SAML_RESPONSE");
-        w.string(&raw_saml);
+        w.string_go(&raw_saml);
     }
     if !ext_authn.is_empty() {
         w.key("EXT_AUTHN_DUO_METHOD");
@@ -379,17 +493,12 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
     }
 
     // SESSION_PARAMETERS: a Go map[string]any, marshaled with sorted keys.
+    // Go ranges over the syncParams map: of two keys that differ only in case, the one
+    // ranged last wins (random in Go); here the keys in sorted order, the last wins (D8).
     let mut sp: BTreeMap<String, String> = BTreeMap::new();
-    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     for (k, v) in input.sync_params {
-        let up = k.to_uppercase();
-        *seen.entry(up.clone()).or_default() += 1;
+        let up = crate::gofmt::to_upper(k);
         sp.insert(up, crate::gojson::go_string(v));
-    }
-    if seen.values().any(|&n| n > 1) {
-        return Err(unsupported(
-            "two session parameters that differ only in case (Go keeps one at random)",
-        ));
     }
     sp.insert(
         "CLIENT_VALIDATE_DEFAULT_PARAMETERS".to_string(),
@@ -425,13 +534,17 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
         },
     );
 
+    if !spcs.is_empty() {
+        w.key("SPCS_TOKEN");
+        w.string_bytes(&spcs);
+    }
     if !proof_key.is_empty() {
         w.key("PROOF_KEY");
-        w.string(&proof_key);
+        w.string_go(&proof_key);
     }
     if !token.is_empty() {
         w.key("TOKEN");
-        w.string(&token);
+        w.string_go(&token);
     }
     if !provider.is_empty() {
         w.key("PROVIDER");
@@ -445,12 +558,31 @@ pub fn create_request_body(rest: &Rest, input: &LoginInput) -> Result<Vec<u8>> {
 /// `authenticate` + `postAuth`: the login request and its answer.
 pub fn authenticate(rest: &Rest, input: &LoginInput) -> Result<AuthData> {
     let cfg = input.cfg;
-    if std::env::var_os("SNOWFLAKE_RUNNING_INSIDE_SPCS").is_some_and(|v| !v.is_empty()) {
-        return Err(unsupported(
-            "SNOWFLAKE_RUNNING_INSIDE_SPCS (SPCS token from disk)",
-        ));
+    let lg = &rest.logger;
+    if cfg.authenticator == AuthType::TokenAccessor {
+        // sc.cfg.TokenAccessor.GetTokens() on a nil interface: tbls cannot set an
+        // accessor, so Go dereferences nil.
+        lg.info(
+            "auth.go:259",
+            "Bypass authentication using existing token from token accessor",
+            None,
+        );
+        return Err(Error::Unsupported(godiag::crash::nil_dereference()));
     }
     let headers = get_headers();
+    // newAuthRequestClientEnvironment (the release build has no minicore) and
+    // getDetectedPlatforms.
+    lg.trace("auth.go:378", "minicore disabled at compile time", None);
+    lg.debug(
+        "platform_detection.go:55",
+        "getDetectedPlatforms: waiting for platform detection to complete",
+        None,
+    );
+    lg.debug(
+        "platform_detection.go:57",
+        "getDetectedPlatforms: returning cached detected platforms: [disabled]",
+        None,
+    );
     let mut params = Values::new();
     for (k, v) in [
         ("databaseName", &cfg.database),
@@ -462,9 +594,26 @@ pub fn authenticate(rest: &Rest, input: &LoginInput) -> Result<AuthData> {
             params.entry(k.to_string()).or_default().push(v.clone());
         }
     }
+    if lg.enabled(crate::log::INFO) {
+        lg.info(
+            "auth.go:330",
+            &format!(
+                "Information for Auth: Host: {}, User: {}, Authenticator: {}, Params: {}, Protocol: {}, Port: {}, LoginTimeout: {}",
+                rest.host,
+                cfg.user,
+                cfg.authenticator.as_str(),
+                crate::gofmt::values_ptr_v(&params),
+                rest.protocol,
+                rest.port,
+                rest.login_timeout
+            ),
+            None,
+        );
+    }
     params.insert("requestId".to_string(), vec![new_uuid()]);
     params.insert("request_guid".to_string(), vec![new_uuid()]);
     let full = rest.full_url(LOGIN_REQUEST_PATH, Some(&params));
+    lg.info("auth.go:187", &format!("full URL: {}", full.string()), None);
     let client_timeout = if cfg.authenticator == AuthType::Jwt {
         rest.jwt_client_timeout
     } else {
@@ -480,6 +629,7 @@ pub fn authenticate(rest: &Rest, input: &LoginInput) -> Result<AuthData> {
         rest.max_retry_count,
         client_timeout,
         RetryCfg::Nil,
+        None,
     )?;
     let respd = match resp.status {
         200 => match crate::rest::decode_resp(&resp, &AUTH_RESPONSE_TYPE) {
@@ -520,6 +670,7 @@ pub fn authenticate(rest: &Rest, input: &LoginInput) -> Result<AuthData> {
         }
         s => {
             rest.read_body_or_log(&resp, "auth.go:226", None)?;
+            rest.log_http_failure("auth.go:229", "auth.go:230", &resp, &full, None, false);
             return Err(SnowflakeError::with_state(
                 ERR_FAILED_TO_AUTH,
                 SQL_STATE_CONNECTION_REJECTED,
@@ -560,6 +711,7 @@ pub fn authenticate(rest: &Rest, input: &LoginInput) -> Result<AuthData> {
         )
         .into());
     }
+    lg.info("auth.go:359", "Authentication SUCCESS", None);
     let data = field(&respd, &AUTH_RESPONSE, "data")
         .cloned()
         .unwrap_or(Value::Null);
@@ -568,6 +720,7 @@ pub fn authenticate(rest: &Rest, input: &LoginInput) -> Result<AuthData> {
         master_token: field_str(&data, &AUTH_RESPONSE_MAIN, "masterToken"),
         session_id: field_i64(&data, &AUTH_RESPONSE_MAIN, "sessionId"),
         parameters: parameters(field(&data, &AUTH_RESPONSE_MAIN, "parameters")),
+        parameters_sharp: parameters_sharp(field(&data, &AUTH_RESPONSE_MAIN, "parameters")),
     };
     rest.set_tokens(&auth.token, &auth.master_token, auth.session_id);
     if cfg.client_request_mfa_token == Bool::True {
@@ -606,20 +759,26 @@ const REFRESH_OAUTH_TOKEN_ERROR_CODES: [i64; 3] = [260018, 390303, 390318];
 /// in Go; the cached OAuth access token is dropped first).
 pub fn authenticate_with_config(rest: &Rest, input: &mut LoginInput) -> Result<AuthData> {
     let cfg = input.cfg;
+    let lg = rest.logger.clone();
     if cfg.authenticator == AuthType::UsernamePasswordMfa
         && cfg.client_request_mfa_token == Bool::True
     {
         input.mfa_token = cache_get(&crate::credcache::mfa_token_spec(cfg))?;
     }
-    if cfg.authenticator == AuthType::ExternalBrowser {
-        if cfg.client_store_temporary_credential == Bool::True {
-            input.browser.id_token = cache_get(&crate::credcache::id_token_spec(cfg))?;
-        }
-        if input.browser.id_token.is_empty() {
-            let (saml, proof) = crate::extbrowser::authenticate_by_external_browser(rest, input)?;
-            input.browser.saml_response = saml;
-            input.browser.proof_key = proof;
-        }
+    if cfg.authenticator == AuthType::ExternalBrowser
+        && cfg.client_store_temporary_credential == Bool::True
+    {
+        input.browser.id_token = cache_get(&crate::credcache::id_token_spec(cfg))?;
+    }
+    lg.info(
+        "auth.go:689",
+        &format!("Authenticating via {}", cfg.authenticator.as_str()),
+        None,
+    );
+    if cfg.authenticator == AuthType::ExternalBrowser && input.browser.id_token.is_empty() {
+        let (saml, proof) = crate::extbrowser::authenticate_by_external_browser(rest, input)?;
+        input.browser.saml_response = saml;
+        input.browser.proof_key = proof;
     }
     match authenticate(rest, input) {
         Err(Error::Go(m)) => {
@@ -645,15 +804,6 @@ pub fn authenticate_with_config(rest: &Rest, input: &mut LoginInput) -> Result<A
             Err(Error::Go(m))
         }
         r => r,
-    }
-}
-
-/// The authenticators this port logs in with (every one gosnowflake offers but
-/// TOKENACCESSOR, which tbls cannot configure).
-pub fn check_supported(cfg: &Config) -> Result<()> {
-    match cfg.authenticator {
-        AuthType::TokenAccessor => Err(unsupported("TOKENACCESSOR")),
-        _ => Ok(()),
     }
 }
 

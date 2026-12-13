@@ -39,8 +39,21 @@ awscore = { path = "../crates/awscore" }
 gosys = { path = "../crates/gosys" }
 # Browser sign-in: the platform opener run as pkg/browser runs it.
 goexec = { path = "../crates/goexec" }
+# Go's os.Stdout/os.Stderr writes (log lines).
+gostdio = { path = "../crates/gostdio" }
+# Go panics as ordinary error paths (D7): the front door prints Go's first line, exit 2.
+godiag = { path = "../crates/godiag" }
+# Go's time.LoadLocation (ZONEINFO, system zoneinfo, embedded tzdata) and time.Local.
+tbls-expr = { path = "../crates/tbls-expr" }
+# Arrow IPC body compression (LZ4 frame, ZSTD), pure Rust.
+lz4_flex = { version = "0.11", default-features = false, features = ["std", "frame", "safe-decode", "checked-decode"] }
+ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 # gzip result chunks (pure-Rust inflate).
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+
+# Unix: the easy-logging file checks (O_NOFOLLOW, getuid) through OS bindings only.
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.31", default-features = false, features = ["user", "fs"] }
 
 # Windows: the token cache in the Credential Manager and the browser opener
 # (windows-sys raw-dylib bindings, OS bindings only, no C).
