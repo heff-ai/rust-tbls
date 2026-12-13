@@ -17,11 +17,14 @@ use schema_rs::{Error, Result};
 
 /// `tls.Config{InsecureSkipVerify: true}` on the RustCrypto provider, TLS 1.2 and 1.3 (Go's
 /// client defaults).
-pub(crate) fn skip_verify_config() -> Result<Arc<ClientConfig>> {
+pub(crate) fn skip_verify_config(tls13_only: bool) -> Result<Arc<ClientConfig>> {
+    static TLS13: &[&rustls::SupportedProtocolVersion] = &[&rustls::version::TLS13];
+    static TLS12_13: &[&rustls::SupportedProtocolVersion] =
+        &[&rustls::version::TLS13, &rustls::version::TLS12];
     let provider = Arc::new(rustls_rustcrypto::provider());
     let algs = provider.signature_verification_algorithms;
     let config = ClientConfig::builder_with_provider(provider)
-        .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+        .with_protocol_versions(if tls13_only { TLS13 } else { TLS12_13 })
         .map_err(|e| Error::Unsupported(format!("TLS setup: {e}")))?
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(SkipChainVerifier { algs }))
@@ -190,15 +193,22 @@ mod tests {
 
     #[test]
     fn der_lengths() {
-        assert_eq!(der(&[0x30, 0x01, 0x05, 0x09]), Some((0x30, &[0x05][..], &[0x09][..])));
-        assert_eq!(der(&[0x30, 0x81, 0x01, 0x05]), Some((0x30, &[0x05][..], &[][..])));
+        assert_eq!(
+            der(&[0x30, 0x01, 0x05, 0x09]),
+            Some((0x30, &[0x05][..], &[0x09][..]))
+        );
+        assert_eq!(
+            der(&[0x30, 0x81, 0x01, 0x05]),
+            Some((0x30, &[0x05][..], &[][..]))
+        );
         assert_eq!(der(&[0x30, 0x02, 0x05]), None);
         assert_eq!(der(&[0x30, 0x80]), None);
     }
 
     #[test]
     fn config_builds() {
-        assert!(skip_verify_config().is_ok());
+        assert!(skip_verify_config(false).is_ok());
+        assert!(skip_verify_config(true).is_ok());
         assert!(server_name("localhost").is_ok());
         assert!(server_name("127.0.0.1").is_ok());
     }

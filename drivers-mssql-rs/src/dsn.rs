@@ -49,6 +49,8 @@ pub struct Config {
     pub keep_alive: Duration,
     /// `notraceid`: no TRACEID in PRELOGIN.
     pub no_trace_id: bool,
+    /// `tlsmin=1.3`: TLS 1.3 only.
+    pub tls13_only: bool,
 }
 
 /// Go `strconv.Quote`, as `datasource_rs` reproduces it.
@@ -156,7 +158,11 @@ fn split_url(dsn: &str) -> Result<BTreeMap<String, String>> {
     }
     let (host, port) = split_host_port(&u.host).unwrap_or_else(|| (u.host.clone(), String::new()));
     if !u.path.is_empty() {
-        res.insert("server".to_string(), format!("{host}\\{}", &u.path[1..]));
+        let rest = u
+            .path
+            .strip_prefix('/')
+            .ok_or_else(|| Error::Unsupported("URL path without a leading slash".into()))?;
+        res.insert("server".to_string(), format!("{host}\\{rest}"));
     } else {
         res.insert("server".to_string(), host);
     }
@@ -217,10 +223,8 @@ pub fn parse(dsn: &str) -> Result<Config> {
     let params = split_url(dsn)?;
     let get = |k: &str| params.get(k).map(String::as_str);
 
-    if let Some(l) = get("log") {
-        if l != "0" {
-            return Err(unsupported_param("log"));
-        }
+    if get("log").is_some_and(|l| l != "0") {
+        return Err(unsupported_param("log"));
     }
     if get("timezone").is_some() {
         return Err(unsupported_param("timezone"));
@@ -292,7 +296,8 @@ pub fn parse(dsn: &str) -> Result<Config> {
     {
         return Err(Error::Go(format!("invalid disableRetry '{d}': {e}")));
     }
-    if get("protocol").is_some() {
+    // `protocol=tcp` selects the default (and only) dialer.
+    if get("protocol").is_some_and(|p| p != "tcp") {
         return Err(unsupported_param("protocol"));
     }
     // tcpParser.ParseServer
@@ -339,7 +344,11 @@ pub fn parse(dsn: &str) -> Result<Config> {
             }
         }
     }
-    for p in ["certificate", "servercertificate", "tlsmin"] {
+    // TLSVersionFromString: 1.0 / 1.1 / 1.2 lower Go's TLS 1.2 minimum (a server this
+    // client cannot reach without them gives an Unsupported handshake error); anything
+    // else is the default.
+    let tls13_only = get("tlsmin") == Some("1.3");
+    for p in ["certificate", "servercertificate"] {
         if get(p).is_some() {
             return Err(unsupported_param(p));
         }
@@ -414,6 +423,7 @@ pub fn parse(dsn: &str) -> Result<Config> {
         dial_timeout,
         keep_alive,
         no_trace_id,
+        tls13_only,
     })
 }
 
@@ -455,18 +465,29 @@ mod tests {
         assert_eq!(c.encryption, Encryption::Disabled);
         let c = parse("sqlserver://h:1/?encrypt=true&TrustServerCertificate=yes").unwrap();
         assert_eq!(c.encryption, Encryption::Required);
-        assert!(parse("sqlserver://h:1/?encrypt=true").unwrap_err().is_unsupported());
+        assert!(
+            parse("sqlserver://h:1/?encrypt=true")
+                .unwrap_err()
+                .is_unsupported()
+        );
         assert!(
             parse("sqlserver://h:1/?TrustServerCertificate=false")
                 .unwrap_err()
                 .is_unsupported()
         );
-        assert!(parse("sqlserver://h:1/?encrypt=strict").unwrap_err().is_unsupported());
+        assert!(
+            parse("sqlserver://h:1/?encrypt=strict")
+                .unwrap_err()
+                .is_unsupported()
+        );
     }
 
     #[test]
     fn errors() {
-        assert_eq!(go_err("sqlserver://h:1/?encrypt=Bogus"), "invalid encrypt 'bogus'");
+        assert_eq!(
+            go_err("sqlserver://h:1/?encrypt=Bogus"),
+            "invalid encrypt 'bogus'"
+        );
         assert_eq!(
             go_err("sqlserver://h:1/?TrustServerCertificate=maybe"),
             "invalid trust server certificate 'maybe': strconv.ParseBool: parsing \"maybe\": invalid syntax"
@@ -507,6 +528,10 @@ mod tests {
         let c = parse("sqlserver://:5").unwrap();
         assert_eq!(c.host, "localhost");
         assert!(parse("sqlserver://h/inst").unwrap_err().is_unsupported());
-        assert!(parse("sqlserver://dom%5Cu:p@h:1/").unwrap_err().is_unsupported());
+        assert!(
+            parse("sqlserver://dom%5Cu:p@h:1/")
+                .unwrap_err()
+                .is_unsupported()
+        );
     }
 }
