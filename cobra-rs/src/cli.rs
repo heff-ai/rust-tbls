@@ -177,7 +177,7 @@ pub fn execute_words(
         // An empty argv (execve with argc 0; Linux 5.18+ passes `[""]` instead, so this is
         // other systems): `filepath.Base(os.Args[0])` in cobra's ExecuteC panics. Go's first
         // line and exit 2.
-        return Outcome::Decline(godiag::crash::index_out_of_range(0, 0));
+        return Outcome::Internal(godiag::crash::index_out_of_range(0, 0));
     };
     // filepath.Base(os.Args[0]) == "cobra.test": c.args (nil) is used, i.e. no arguments.
     let is_sep = |c: &u8| *c == b'/' || (cfg!(windows) && *c == b'\\');
@@ -351,12 +351,26 @@ fn completion_run(parsed: &Parsed, env: &Env) -> Outcome {
         Err(CreateError::Write(e)) => match gosys::oserror::path_error_any("write", &path, &e) {
             Ok(text) | Err(text) => print_error_bytes(env, &bytes(&text, escaped)),
         },
+        // The deferred `o.Close()` failing (cmd/completion.go:74-78): `fmt.Fprintf(os.Stderr,
+        // "%s\n", err)` and `os.Exit(1)`, after the script was written.
+        Err(CreateError::Close(e)) => {
+            let (Ok(text) | Err(text)) = gosys::oserror::path_error_any("close", &path, &e);
+            let mut line = bytes(&text, escaped);
+            line.push(b'\n');
+            Outcome::Done(Done {
+                stdout: Vec::new(),
+                stderr: line,
+                code: 1,
+                ..Done::default()
+            })
+        }
     }
 }
 
 enum CreateError {
     Open(std::io::Error),
     Write(std::io::Error),
+    Close(std::io::Error),
 }
 
 /// `os.Create(path)` (O_RDWR|O_CREATE|O_TRUNC, 0666) and the generator's write.
@@ -370,7 +384,10 @@ fn create_and_write(path: &std::path::Path, bytes: &[u8]) -> Result<(), CreateEr
     opts.mode(0o666);
     let mut f = opts.open(path).map_err(CreateError::Open)?;
     // EPIPE on `-o /dev/stdout` with a broken stdout is the write's error in Go.
-    gostdio::file_writes(|| f.write_all(bytes)).map_err(CreateError::Write)
+    let written = gostdio::file_writes(|| f.write_all(bytes));
+    // The deferred close runs after a write error too, and its failure exits first.
+    gosys::osfile::close(f).map_err(CreateError::Close)?;
+    written.map_err(CreateError::Write)
 }
 
 /// `rootCmd.RunE` (`cmd/root.go:118-197`); `args` are the raw words (DisableFlagParsing).
@@ -387,7 +404,7 @@ fn root_run(raw: &[Vec<u8>], escaped: bool, env: &Env, loader: &mut dyn SchemaLo
         tbls_expr::BytesOutcome::Bool(false) => return stdout(Vec::new(), 0),
         tbls_expr::BytesOutcome::Error(m) => return print_error_bytes(env, &m),
         // A Go panic recorded with godiag::crash: the front door prints it.
-        tbls_expr::BytesOutcome::Crash(r) => return Outcome::Decline(r),
+        tbls_expr::BytesOutcome::Crash(r) => return Outcome::Internal(r),
     }
     let Some(sub_cmd) = args.first() else {
         // cmd.Println(cmd.UsageString()): usage and an extra newline on stderr.

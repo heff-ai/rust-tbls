@@ -1,12 +1,12 @@
-//! `tbls out` (`cmd/out.go`) and `tbls ls` (`cmd/ls.go`), for the data sources and formats
-//! the port covers; everything else declines to the original before anything is written.
+//! The `RunE` of `tbls doc`, `out`, `ls`, `lint`, `diff` and `coverage` (`cmd/*.go`), for
+//! every data source and format tbls supports.
 
 use crate::cmdutil::when_outcome_bytes;
 use config_rs::{Config, ConfigOption};
 
 use output_rs::Output;
 
-use crate::answer::{Answer, Done, Fail, decline, finish};
+use crate::answer::{Answer, Done, Fail, finish, internal};
 use crate::flags::Parsed;
 use crate::source::{analyze, schema_from_json_or_dsn};
 use crate::table;
@@ -24,7 +24,7 @@ fn when(p: &Parsed) -> Result<Option<Done>, Fail> {
         tbls_expr::BytesOutcome::Bool(false) => Ok(Some(Done::ok(Vec::new()))),
         tbls_expr::BytesOutcome::Error(m) => Err(Fail::GoBytes(m)),
         // A Go panic, recorded with godiag::crash (the front door prints it, ).
-        tbls_expr::BytesOutcome::Crash(r) => decline(r),
+        tbls_expr::BytesOutcome::Crash(r) => internal(r),
     }
 }
 
@@ -55,8 +55,8 @@ fn new_config(p: &Parsed) -> Result<Config, Fail> {
 }
 
 /// `c.Load(configPath, options...)`. In an escaped run every escape in a config error
-/// stands for an argument or environment byte (config-rs declines config files and
-/// variables holding one), so the message becomes Go's bytes.
+/// stands for an argument or environment byte (collision-free escapes,
+/// `config_rs::argbytes`), so the message becomes Go's bytes.
 fn load(c: &mut Config, config_path: &str, options: &[ConfigOption]) -> Result<(), Fail> {
     let escaped = c.escaped();
     c.load(config_path, options).map_err(|e| match e {
@@ -112,7 +112,7 @@ fn out_inner(p: &Parsed) -> Result<Done, Fail> {
         let Some(vs) = v.schema.clone() else {
             // `s = v.Schema` is nil and the output dereferences it (Go panics, ).
             // Repair and ModifySchema set every viewpoint's schema, so this is a guard.
-            return decline(godiag::crash::nil_dereference());
+            return internal(godiag::crash::nil_dereference());
         };
         s = *vs;
         vp = Some((v, i));
@@ -179,7 +179,7 @@ fn out_inner(p: &Parsed) -> Result<Done, Fail> {
             crashed = true;
             None
         }
-        Err(schema_rs::Error::Unsupported(r)) => return decline(r),
+        Err(schema_rs::Error::Unsupported(r)) => return internal(r),
     };
     let out_path = p.string("out");
     // The OS path of `-o` and its Go text (escapes in an escaped run) for error messages.
@@ -212,7 +212,14 @@ fn out_inner(p: &Parsed) -> Result<Done, Fail> {
             Err(e) => return open_error(p, &out_path, &e),
         };
         // EPIPE on `-o /dev/stderr` with a broken stderr is this write's error in Go.
-        if let Err(e) = gostdio::file_writes(|| std::io::Write::write_all(&mut f, &bytes)) {
+        let written = gostdio::file_writes(|| std::io::Write::write_all(&mut f, &bytes));
+        // The deferred `file.Close()` (cmd/out.go:129-135) runs when RunE returns, before
+        // cobra prints RunE's error; a failure is printed (printError) and exits 1 instead.
+        if let Err(e) = gosys::osfile::close(f) {
+            let (Ok(text) | Err(text)) = gosys::oserror::path_error_any("close", &out_path, &e);
+            return Err(Fail::GoBytes(p.bytes(&text)));
+        }
+        if let Err(e) = written {
             // The bytes before the failure stay in the file (e.g. past RLIMIT_FSIZE). yaml and
             // config print with fmt.Fprint and ignore the error; the encoder, the templates
             // and the image writer return the *PathError, which comes before a template's own
@@ -358,8 +365,7 @@ fn ls_inner(p: &Parsed) -> Result<Done, Fail> {
     )))
 }
 
-/// `cmd/doc.go`: `tbls doc`. ER images are not ported yet: when the config needs them the
-/// md crate declines before touching the file system.
+/// `cmd/doc.go`: `tbls doc`, ER images included (output-gviz-rs, ).
 pub fn doc(p: &Parsed) -> Answer {
     allow_go_bytes();
     finish_run(p, doc_inner(p))
@@ -489,7 +495,7 @@ fn doc_inner(p: &Parsed) -> Result<Done, Fail> {
                     false,
                 ))
             }
-            None => decline(r),
+            None => internal(r),
         },
     }
 }
