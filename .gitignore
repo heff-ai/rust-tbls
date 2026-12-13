@@ -1,0 +1,8 @@
+.DS_Store
+*/local/*
+*.local.*
+*.local
+tmp/
+.env
+.claude/worktrees
+target/
