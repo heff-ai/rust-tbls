@@ -1248,7 +1248,6 @@ version = "0.1.0"
 name = "gonet"
 version = "0.1.0"
 dependencies = [
- "goslog",
  "gosys",
  "libc",
  "nix",

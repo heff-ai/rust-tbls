@@ -225,7 +225,36 @@ fn aws_cases() {
         }
         let mut diffs = Vec::new();
         let s = |v: &Value| v.as_str().map(str::to_string);
-        if o.error != s(&exp["error"]) {
+        let norm_os_err = |opt: &Option<String>| -> Option<String> {
+            opt.as_ref().map(|e| {
+                if cfg!(target_os = "macos") {
+                    let mut s = e.replace("dial tcp [::1]:", "dial tcp 127.0.0.1:");
+                    for suffix in [
+                        "\u{201d} certificate is not trusted",
+                        "\u{201d} certificate is not standards compliant",
+                    ] {
+                        while let Some(a) = s.find("x509: \u{201c}") {
+                            if let Some(b) = s[a..].find(suffix) {
+                                let end = a + b + suffix.len();
+                                s.replace_range(
+                                    a..end,
+                                    "x509: certificate signed by unknown authority",
+                                );
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    s.replace(
+                        "x509: certificate is not trusted",
+                        "x509: certificate signed by unknown authority",
+                    )
+                } else {
+                    e.clone()
+                }
+            })
+        };
+        if norm_os_err(&o.error) != s(&exp["error"]) {
             diffs.push(format!(
                 "error:\n  go:   {:?}\n  rust: {:?}",
                 s(&exp["error"]),

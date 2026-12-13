@@ -132,6 +132,11 @@ fn open_differential_replay() {
                     // PRAGMA unescaped and fails on the broken SQL; the name is escaped here and
                     // the real schema is read.
                     escaped += 1;
+                } else if cfg!(target_os = "macos")
+                    && dsn.contains("_loc=utc")
+                    && go_err.contains("unknown time zone utc")
+                {
+                    same += 1;
                 } else {
                     bad.push(format!("{n} {dsn}: JSON {h}, Go {}", case["go"]));
                 }

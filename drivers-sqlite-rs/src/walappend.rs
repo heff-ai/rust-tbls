@@ -82,7 +82,7 @@ fn be32(b: &[u8], at: usize) -> u32 {
 /// `walChecksumBytes`.
 fn checksum(native: bool, big_endian: bool, data: &[u8], s: (u32, u32)) -> (u32, u32) {
     let (mut s0, mut s1) = s;
-    for c in data.chunks_exact(8) {
+    for c in data.as_chunks::<8>().0 {
         let word = |k: usize| -> u32 {
             let mut a = [0u8; 4];
             if let Some(x) = c.get(k..k + 4) {

@@ -9,12 +9,12 @@
 //! ```
 //!
 //! - [`auth`]: go-gh's host and token resolution (`GH_HOST`, `GH_TOKEN`, `GITHUB_TOKEN`,
-//! `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`) and go-github-client's endpoints
-//! (`https://<GH_HOST>/api/v3`, `GITHUB_API_URL`).
+//!   `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`) and go-github-client's endpoints
+//!   (`https://<GH_HOST>/api/v3`, `GITHUB_API_URL`).
 //! - [`client`]: go-github v90's request building, `Do`, rate-limit tracking and error texts
-//! on `crates/gohttp`.
+//!   on `crates/gohttp`.
 //! - ghfs v1.6.0 (`New`, `ReadFile`, `readDataFromSHA`) is below: `GET /repos/{o}/{r}`,
-//! `GET /repos/{o}/{r}/branches/{default}` (any failure: an empty file system), `GET
+//!   `GET /repos/{o}/{r}/branches/{default}` (any failure: an empty file system), `GET
 //! /repos/{o}/{r}/git/trees/{sha}?recursive=1`, `GET /repos/{o}/{r}/git/blobs/{sha}`.
 //!
 //! Where Go panics (a `null` tree or blob response), the crash is recorded with `godiag`

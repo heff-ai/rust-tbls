@@ -153,6 +153,7 @@ fn busy_wait_gives_up_after_the_timeout() {
 /// P4R: an escaped run (argv/DSN bytes that are not UTF-8) hands the driver Go's bytes as
 /// `schema_rs::gostr` escapes; SQLite opens exactly those bytes (Go: `sq:///tmp/d/x\xff.db`
 /// reads the file whose name holds byte 0xff, and creates it when missing).
+#[cfg(target_os = "linux")]
 #[test]
 fn escaped_byte_path_opens_go_bytes() {
     use std::ffi::OsStr;

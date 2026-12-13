@@ -3,22 +3,22 @@
 //! `statement.go`), so the server sees the same session and answers the same way:
 //!
 //! - TCP (`tcp`, `tcp4`, `tcp6` through gonet) or unix sockets, `timeout`, `readTimeout`,
-//! `writeTimeout` (a deadline that passes is Go's `i/o timeout`);
+//!   `writeTimeout` (a deadline that passes is Go's `i/o timeout`);
 //! - handshake v10, the same client capability flags (`clientFoundRows`, `compress`,
-//! `multiStatements`), the `collation` id, connection attributes, TLS after the SSL
-//! request packet (`crate::tls`);
+//!   `multiStatements`), the `collation` id, connection attributes, TLS after the SSL
+//!   request packet (`crate::tls`);
 //! - authentication: `mysql_native_password` (`allowNativePasswords`),
-//! `caching_sha2_password` (fast path; full path in clear text over TLS or a unix socket,
-//! else with the server's RSA public key, RSA-OAEP), `sha256_password`,
-//! `mysql_clear_password` (`allowCleartextPasswords`), `mysql_old_password`
-//! (`allowOldPasswords`), MariaDB `client_ed25519`, the plugin switch request, unknown
-//! plugins (with go-sql-driver's log lines);
+//!   `caching_sha2_password` (fast path; full path in clear text over TLS or a unix socket,
+//!   else with the server's RSA public key, RSA-OAEP), `sha256_password`,
+//!   `mysql_clear_password` (`allowCleartextPasswords`), `mysql_old_password`
+//!   (`allowOldPasswords`), MariaDB `client_ed25519`, the plugin switch request, unknown
+//!   plugins (with go-sql-driver's log lines);
 //! - zlib compression (`compress=true`), `maxAllowedPacket` (also `SELECT
 //! @@max_allowed_packet`), `SET NAMES <charset> [COLLATE <collation>]`, the system
-//! variables of the DSN (`SET k = v, ...`);
+//!   variables of the DSN (`SET k = v, ...`);
 //! - `COM_PING`, `COM_QUERY` (text result sets) for queries without arguments or with
-//! `interpolateParams`, `COM_STMT_PREPARE` / `COM_STMT_EXECUTE` / `COM_STMT_CLOSE`
-//! (binary result sets) for queries with arguments, `COM_QUIT` on drop.
+//!   `interpolateParams`, `COM_STMT_PREPARE` / `COM_STMT_EXECUTE` / `COM_STMT_CLOSE`
+//!   (binary result sets) for queries with arguments, `COM_QUIT` on drop.
 //!
 //! Server errors become `Error::Go` with `MySQLError.Error()`'s text (`Error 1045 (28000):
 //! ...`); a connection the server closes prints go-sql-driver's log line and `invalid

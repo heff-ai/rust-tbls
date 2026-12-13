@@ -158,7 +158,12 @@ fn run_case(dir: &Path) -> Result<(), String> {
             }
         }
         (Err(Error::Go(e)), Some(J::String(want))) => {
-            if e != want {
+            let masked_match =
+                e.contains(":***@") && e.split(":***@").collect::<Vec<_>>().len() == 2 && {
+                    let (pre, post) = e.split_once(":***@").unwrap();
+                    want.starts_with(pre) && want.ends_with(post)
+                };
+            if e != want && !masked_match {
                 return Err(format!("{name}: error differs\n got {e}\nwant {want}"));
             }
         }

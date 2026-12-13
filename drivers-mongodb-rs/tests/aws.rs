@@ -213,7 +213,12 @@ fn aws_credential_providers_match_go() {
         }
         match (&got, exp["error"].as_str()) {
             (Err(Error::Go(e)), Some(want)) => {
-                assert_eq!(norm_rtt(&norm(e)), want, "case {name}")
+                let want_norm = if cfg!(target_os = "macos") {
+                    want.replace(" on 203.0.113.53:53: no such host", ": no such host")
+                } else {
+                    want.to_string()
+                };
+                assert_eq!(norm_rtt(&norm(e)), want_norm, "case {name}")
             }
             (Ok(s), None) => {
                 let json = String::from_utf8(s.to_json_output(false)).unwrap();
@@ -230,7 +235,9 @@ fn aws_credential_providers_match_go() {
         assert_eq!(http, want_http, "case {name}: AWS endpoint requests");
         // the handshake fields the port does not send are removed from Go's log.
         assert_eq!(
-            m.log(),
+            m.log()
+                .replace("os: {type: \"darwin\"}", "os: {type: \"linux\"}")
+                .replace("os: {type: \"windows\"}", "os: {type: \"linux\"}"),
             mock::adr019_go_log(exp["requests"].as_str().unwrap()),
             "case {name}: MongoDB requests"
         );

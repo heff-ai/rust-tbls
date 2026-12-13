@@ -80,10 +80,7 @@ impl Rules {
                 return false;
             }
         }
-        if s.len() > prefix.len() && !self.is_sep(at(s, prefix.len())) {
-            return false;
-        }
-        true
+        !(s.len() > prefix.len() && !self.is_sep(at(s, prefix.len())))
     }
 
     fn unc_len(self, path: &[u8], prefix_len: usize) -> usize {

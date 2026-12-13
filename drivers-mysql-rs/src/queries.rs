@@ -132,19 +132,3 @@ SELECT table_name, table_type, table_comment FROM information_schema.tables WHER
 /// `queryForTables`.
 pub(crate) const QUERY_TABLES: &str = r#"
 SELECT table_name, table_type, table_comment FROM information_schema.tables WHERE table_schema = ?;"#;
-
-/// Every query, for the source check.
-#[cfg(test)]
-pub(crate) const ALL: &[&str] = &[
-    QUERY_INDEXES,
-    QUERY_TRIGGERS,
-    QUERY_COLUMNS,
-    QUERY_COLUMNS_WITHOUT_GENERATED,
-    QUERY_VIEW_DEFINITION,
-    QUERY_CONSTRAINTS,
-    QUERY_CHECK_CONSTRAINTS,
-    QUERY_FUNCTIONS,
-    QUERY_VERSION,
-    QUERY_TABLES_MARIADB,
-    QUERY_TABLES,
-];

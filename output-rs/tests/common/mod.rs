@@ -18,7 +18,7 @@ pub fn fixture(rel: &str) -> PathBuf {
 
 /// The repository's `testdata/` (read only).
 pub fn testdata_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/repo-testdata")
 }
 
 pub fn read(rel: &str) -> Vec<u8> {

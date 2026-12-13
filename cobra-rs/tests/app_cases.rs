@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::process::Command;
 
-const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../app-cases");
+const CASES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/app-cases");
 
 const ANSWERED: &[&str] = &[
     "completion-bash-out-file",

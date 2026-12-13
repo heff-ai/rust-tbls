@@ -5,7 +5,7 @@
 //!
 //! - `doc-*`: every `.md` file of the output directory, and the `.md` paths printed;
 //! - `sample/*` (`make doc`, proven current by the empty recorded `diff-*` cases): every
-//! `.md` file;
+//!   `.md` file;
 //! - `out-<db>-md`, `out-postgres-md-table`, `out-viewpoints-md-0`: stdout;
 //! - `diff-*`: stdout of `tbls diff` against the sample documents.
 //!
@@ -58,8 +58,8 @@ fn config(cfg: &str, opts: Vec<ConfigOption>) -> Config {
 /// - the driver's dictionary merged into `MergedDict`;
 /// - each table's `Viewpoints` (the viewpoints listing it);
 /// - `Column.PK` / `FK` (`detectPKFK` ran before the config's relations were added, so only
-/// non-virtual relations make a column FK) and `HideForER` (`detectShowColumnsForER`),
-/// which only the Mermaid ER diagram reads.
+///   non-virtual relations make a column FK) and `HideForER` (`detectShowColumnsForER`),
+///   which only the Mermaid ER diagram reads.
 fn replay(c: &mut Config, s: &mut Schema) {
     if let Some(d) = s
         .driver

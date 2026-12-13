@@ -2539,21 +2539,21 @@ fn insert_into_blob(args: &[Arg], e_edit: u8, blob: bool) -> Result<Out, Error> 
         }
         let Some(val) = args.get(i + 1) else { break };
         let ax = function_arg_to_blob(val)?;
-        let rc;
-        if path.len() == 1 {
+
+        let rc = if path.len() == 1 {
             if e_edit == JEDIT_REPL || e_edit == JEDIT_SET {
                 let nb = p.n_blob();
                 let nax = ax.blob.len() as u32;
                 p.edit(0, nb, Some(&ax.blob), nax);
             }
-            rc = 0;
+            0
         } else {
             p.e_edit = e_edit;
             p.ins = ax.blob;
             p.delta = 0;
             p.i_depth = 0;
-            rc = lookup_step(&mut p, 0, path.get(1..).unwrap_or_default(), 0, b'$');
-        }
+            lookup_step(&mut p, 0, path.get(1..).unwrap_or_default(), 0, b'$')
+        };
         if rc != LOOKUP_NOTFOUND && lookup_is_error(rc) {
             return Err(bad_path_error(&path, rc));
         }

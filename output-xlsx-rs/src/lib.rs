@@ -11,10 +11,10 @@
 //! `xl/worksheets/sheetN.xml`) are byte for byte what Go writes, in the same zip order and
 //! with the same zip header fields, except:
 //! - the relationship ids, which Go makes from the clock and a random number (they differ
-//! between two Go runs too); the port numbers them, so every run writes the same bytes
-//! ;
+//!   between two Go runs too); the port numbers them, so every run writes the same bytes
+//!   ;
 //! - the deflate streams (miniz_oxide instead of Go `compress/flate`), and so the compressed
-//! sizes and offsets in the zip records.
+//!   sizes and offsets in the zip records.
 //!
 //! Go also leaves a copy of the file in the temporary directory; see [`go_temp_files`].
 
@@ -325,24 +325,24 @@ fn string_with_border(
 /// What Go does in the temporary directory (`os.TempDir()`) while writing an xlsx, after
 /// `-o` was opened and before the bytes reach it or stdout:
 /// - `excl.Create` makes a directory with `os.MkdirTemp` and removes it again. Where that
-/// fails Go's error ends the command (exit 1): `stat <dir>: ...` when the directory is
-/// missing, else `mkdir <dir>/excl_<clock><random>: ...`. The port makes `excl_1`,
-/// `excl_2`, ... (the first free name), so its message names a fixed path.
+///   fails Go's error ends the command (exit 1): `stat <dir>: ...` when the directory is
+///   missing, else `mkdir <dir>/excl_<clock><random>: ...`. The port makes `excl_1`,
+///   `excl_2`, ... (the first free name), so its message names a fixed path.
 /// - `OutputSchema` creates `tbls.xlsx<random>` with `os.CreateTemp`, has excl write the
-/// workbook into it, reads it back and never removes it: Go leaves a copy of the schema
-/// in the temporary directory. The port creates and writes it the same way (so the same
-/// failures happen) and then removes it: a deliberate deviation (privacy, style;
-/// README "Deviations"). When it cannot be created Go dereferences a nil `*os.File`: the
-/// port records that crash (`panic: runtime error: invalid memory address or nil pointer
+///   workbook into it, reads it back and never removes it: Go leaves a copy of the schema
+///   in the temporary directory. The port creates and writes it the same way (so the same
+///   failures happen) and then removes it: a deliberate deviation (privacy, style;
+///   README "Deviations"). When it cannot be created Go dereferences a nil `*os.File`: the
+///   port records that crash (`panic: runtime error: invalid memory address or nil pointer
 /// dereference`, exit 2; ). When writing the copy fails
-/// (the directory is full) Go has already failed staging the parts there (exit 1): the
-/// port returns `write <dir>/tbls.xlsx<random>: <errno text>` and removes the partial copy
-/// .
+///   (the directory is full) Go has already failed staging the parts there (exit 1): the
+///   port returns `write <dir>/tbls.xlsx<random>: <errno text>` and removes the partial copy
+///   .
 /// - Go's workbook depends on the temporary directory in ways the port does not reproduce
-/// : with `os.TempDir()` not in clean form (`./tmp`, `/tmp//`, `/a/../tmp`, `.`)
-/// excl names every zip member with the staging path; when createZip cannot open or write
-/// a staged part (too many open files, a full disk after staging) it prints the error on
-/// stdout and writes a workbook without it. The port's workbook never depends on it.
+///   : with `os.TempDir()` not in clean form (`./tmp`, `/tmp//`, `/a/../tmp`, `.`)
+///   excl names every zip member with the staging path; when createZip cannot open or write
+///   a staged part (too many open files, a full disk after staging) it prints the error on
+///   stdout and writes a workbook without it. The port's workbook never depends on it.
 ///
 /// Call it once per `OutputSchema` with the bytes, between opening `-o` and writing.
 pub fn go_temp_files(bytes: &[u8]) -> Result<()> {

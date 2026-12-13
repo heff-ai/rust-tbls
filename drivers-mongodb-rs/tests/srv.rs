@@ -7,6 +7,8 @@
 //! output and the requests. Cases marked "random" pick a random mongos (`srvMaxHosts`), as
 //! Go does: their requests are not compared.
 
+#![cfg(target_os = "linux")]
+
 #[path = "support/dns.rs"]
 mod dns;
 #[path = "support/mock.rs"]
@@ -49,6 +51,7 @@ fn norm_rtt(e: &str) -> String {
     out
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn srv_matches_go() {
     let fx = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/srv");

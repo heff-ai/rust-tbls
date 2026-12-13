@@ -10,10 +10,10 @@
 //!
 //! The two types with their own `UnmarshalJSON`:
 //! - `github.Timestamp`: an integer literal decodes; anything else goes through Go's
-//! `time.Parse` with the quoted RFC 3339 layout (`tbls_expr::gotime`, Go's parser and error
-//! texts), whose error is returned as is.
+//!   `time.Parse` with the quoted RFC 3339 layout (`tbls_expr::gotime`, Go's parser and error
+//!   texts), whose error is returned as is.
 //! - `github.Error`: an object decodes into its four string fields (else the fallback into the
-//! `Message` string fails too: an error), a string becomes `Message`, `null` is a no-op.
+//!   `Message` string fails too: an error), a string becomes `Message`, `null` is a no-op.
 
 use ::gojson::{Kind as JKind, Node};
 

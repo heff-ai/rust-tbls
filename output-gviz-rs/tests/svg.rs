@@ -3,11 +3,11 @@
 //! - with the label fix off, the SVG is exactly `graphviz_pure::render_dot(dot, "dot",
 //! "svg")` (graphviz-pure 1.2.0, byte identical to C Graphviz 16.1.0 on these inputs);
 //! - with the fix (what tbls writes), the SVG is the same except for the edge labels the fix
-//! moved: 37 labels in 35 images, every one off the tables' text, and no image has more
-//! labels over a table, over another label or crossed by an edge than before;
+//!   moved: 37 labels in 35 images, every one off the tables' text, and no image has more
+//!   labels over a table, over another label or crossed by an edge than before;
 //! - the 22 PNG are as large as their page at 96 dpi (Graphviz's rounding); their height is
-//! the height of the PNG go-graphviz wrote (the raster layout measures text with the
-//! drawing fonts, which changes widths but not line heights).
+//!   the height of the PNG go-graphviz wrote (the raster layout measures text with the
+//!   drawing fonts, which changes widths but not line heights).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

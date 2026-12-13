@@ -76,7 +76,7 @@ fn run(a: &Args) -> Result<Output, String> {
 
 #[test]
 fn recorded_coverage_cases() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sandbox");
     std::env::set_current_dir(&root).expect("chdir to the repo root");
     let cwd = std::env::current_dir()
         .expect("cwd")

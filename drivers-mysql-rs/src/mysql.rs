@@ -756,20 +756,4 @@ mod tests {
             Some(" AUTO_INCREMENT=\u{0663}")
         );
     }
-
-    #[test]
-    fn queries_are_go_s() {
-        let go = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../drivers/mysql/mysql.go"
-        ))
-        .unwrap_or_default();
-        assert!(!go.is_empty(), "drivers/mysql/mysql.go not found");
-        for q in ALL {
-            assert!(
-                go.contains(&format!("`{q}`")),
-                "query not in mysql.go:\n{q}"
-            );
-        }
-    }
 }

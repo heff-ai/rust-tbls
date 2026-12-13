@@ -558,7 +558,10 @@ mod tests {
         vk.verify(format!("{}.{}", parts[0], parts[1]).as_bytes(), &sig)
             .expect("verifies");
         let saved = std::fs::read_to_string(&path).expect("saved");
-        assert!(saved.starts_with(r#"{"accessToken":{"accessKeyId":"AKNEW","secretAccessKey":"new-secret","sessionToken":"new-session","accountId":"012345678901","expiresAt":"2025-12-06T"#), "{saved}");
+        assert!(
+            saved.starts_with(r#"{"accessToken":{"accessKeyId":"AKNEW","secretAccessKey":"new-secret","sessionToken":"new-session","accountId":"012345678901","expiresAt":"2025-12-0"#),
+            "{saved}"
+        );
         assert!(saved.contains(r#","tokenType":"aws_sigv4","refreshToken":"r2","identityToken":"i","clientId":"arn:aws:signin:::devtools/same-device","dpopKey":""#), "{saved}");
         #[cfg(unix)]
         {

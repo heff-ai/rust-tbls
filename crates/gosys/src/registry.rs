@@ -50,11 +50,10 @@ pub fn decode_reg_sz(units: &[u16]) -> String {
 /// Go's `len(data)/2`).
 pub fn units_of(bytes: &[u8]) -> Vec<u16> {
     bytes
-        .chunks_exact(2)
-        .map(|p| match p {
-            [a, b] => u16::from_le_bytes([*a, *b]),
-            _ => 0,
-        })
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[a, b]| u16::from_le_bytes([*a, *b]))
         .collect()
 }
 

@@ -8,10 +8,10 @@
 //! of the image path the review asked for:
 //!
 //! - [`labels`]: a tail label Graphviz 16 places on a table's text is moved next to its port
-//! (the DOT is not changed);
+//!   (the DOT is not changed);
 //! - [`fonts`], [`measure`]: PNG/JPG text is drawn with bundled Arimo (Regular, and Bold for
-//! the `Arial Bold` table names) or, when `er.font` (a path or a system font keyword) is
-//! set, with that font, and the raster layout measures text with the same fonts.
+//!   the `Arial Bold` table names) or, when `er.font` (a path or a system font keyword) is
+//!   set, with that font, and the raster layout measures text with the same fonts.
 //!
 //! File names, paths, the lines printed on stdout, the order of side effects and the error
 //! messages are Go's, including go-graphviz's error after an image (`gv12`: Graphviz 12's

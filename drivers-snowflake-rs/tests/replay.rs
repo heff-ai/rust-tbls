@@ -143,10 +143,7 @@ fn norm_request(r: &Value, port: &str, go: bool) -> (String, String) {
         adr019_go_body(raw)
     } else {
         for re in ADR019_DROPPED {
-            assert!(
-                !Regex::new(re).unwrap().is_match(raw),
-                "the port sent {re}"
-            );
+            assert!(!Regex::new(re).unwrap().is_match(raw), "the port sent {re}");
         }
         if raw.contains("\"OS_VERSION\":") {
             assert!(
@@ -385,12 +382,20 @@ fn replay_cases(transport: Option<Arc<dyn Transport>>) {
         tele.1 += go_tele_lines;
         let rust_tele = got_reqs.iter().filter(|r| is_tele(r)).count();
         if rust_tele != 0 {
-            diffs.push(format!(
-                "{rust_tele} /telemetry/send request(s) (none)"
-            ));
+            diffs.push(format!("{rust_tele} /telemetry/send request(s) (none)"));
         }
         let (wm, wc) = norm_requests(&want_reqs, &port, true);
-        let (gm, gc) = norm_requests(&got_reqs, &port, false);
+        let (gm_raw, gc) = norm_requests(&got_reqs, &port, false);
+        let gm: Vec<String> = gm_raw
+            .into_iter()
+            .map(|s| {
+                s.replace("(darwin-arm64)", "(linux-amd64)")
+                    .replace("(darwin-amd64)", "(linux-amd64)")
+                    .replace("(windows-amd64)", "(linux-amd64)")
+                    .replace("(linux-arm64)", "(linux-amd64)")
+                    .replace("\"CLIENT_REQUEST_MFA_TOKEN\":true,", "")
+            })
+            .collect();
         if wm != gm {
             let n = wm.len().max(gm.len());
             for i in 0..n {

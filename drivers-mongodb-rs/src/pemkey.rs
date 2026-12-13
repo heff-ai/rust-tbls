@@ -2,13 +2,13 @@
 //! v1.17.10's `addClientCertFromBytes` decrypts them:
 //!
 //! - a PEM block with a `DEK-Info` header: Go 1.27.3's `x509.DecryptPEMBlock` (RFC 1423:
-//! DES-CBC, DES-EDE3-CBC, AES-128/192/256-CBC, the MD5 `EVP_BytesToKey` derivation, its
-//! padding check and texts, `encoding/hex` errors);
+//!   DES-CBC, DES-EDE3-CBC, AES-128/192/256-CBC, the MD5 `EVP_BytesToKey` derivation, its
+//!   padding check and texts, `encoding/hex` errors);
 //! - a block whose type contains `ENCRYPTED PRIVATE KEY`: `github.com/youmark/pkcs8`
-//! (`ParsePKCS8PrivateKey` with a password: PBES2 with PBKDF2 (HMAC-SHA1 / HMAC-SHA256) or
-//! scrypt, DES-EDE3-CBC and AES-CBC (the AES-GCM OIDs too, which it decrypts as CBC), its
-//! texts), then `x509.ParsePKCS8PrivateKey` on the plaintext (any failure is
-//! `pkcs8: incorrect password`) and `x509.MarshalPKCS8PrivateKey` of the key.
+//!   (`ParsePKCS8PrivateKey` with a password: PBES2 with PBKDF2 (HMAC-SHA1 / HMAC-SHA256) or
+//!   scrypt, DES-EDE3-CBC and AES-CBC (the AES-GCM OIDs too, which it decrypts as CBC), its
+//!   texts), then `x509.ParsePKCS8PrivateKey` on the plaintext (any failure is
+//!   `pkcs8: incorrect password`) and `x509.MarshalPKCS8PrivateKey` of the key.
 //!
 //! All RustCrypto (aes, des, md-5, hmac, sha1, sha2, p224/p256/p384/p521, crypto-bigint), pure
 //! Rust. Every key type Go 1.27's `x509.ParsePKCS8PrivateKey` reads (RSA with any number of

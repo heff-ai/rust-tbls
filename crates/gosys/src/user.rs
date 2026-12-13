@@ -1,15 +1,15 @@
 //! `os/user.Current()` and the user name lookups tbls' drivers make, per OS.
 //!
 //! - darwin: Go's `os/user` always asks libSystem (`cgo_lookup_unix.go` over
-//! `cgo_lookup_syscall.go`, with or without cgo): `getpwuid_r(getuid())` with a buffer of
-//! `sysconf(_SC_GETPW_R_SIZE_MAX)` bytes (1024 when that is not positive or above 1 MiB),
-//! doubled on `ERANGE` up to 1 MiB. No entry is `user: unknown userid N`, another errno
-//! `user: lookup userid N: <errno text>`. [`current`] calls the same function.
+//!   `cgo_lookup_syscall.go`, with or without cgo): `getpwuid_r(getuid())` with a buffer of
+//!   `sysconf(_SC_GETPW_R_SIZE_MAX)` bytes (1024 when that is not positive or above 1 MiB),
+//!   doubled on `ERANGE` up to 1 MiB. No entry is `user: unknown userid N`, another errno
+//!   `user: lookup userid N: <errno text>`. [`current`] calls the same function.
 //! - linux: the callers keep their own lookups (`/etc/passwd`, what the netgo/osusergo
-//! build does); [`current`] answers [`UserError::Internal`] there.
+//!   build does); [`current`] answers [`UserError::Internal`] there.
 //! - windows: lib/pq's `pqutil.User()` calls `GetUserNameExW(NameSamCompatible)` with a
-//! 128-unit buffer and size 127 (no retry) and keeps `filepath.Base` of the answer
-//! ([`windows_sam_compatible_base`]).
+//!   128-unit buffer and size 127 (no retry) and keeps `filepath.Base` of the answer
+//!   ([`windows_sam_compatible_base`]).
 
 /// What a lookup returns when it fails.
 #[derive(Debug, Clone, PartialEq, Eq)]

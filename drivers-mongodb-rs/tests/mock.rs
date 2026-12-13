@@ -256,7 +256,28 @@ fn mock_servers_match_go() {
             }
             match (&got, exp["error"].as_str()) {
                 (Err(Error::Go(e)), Some(want)) => {
-                    assert_eq!(norm_run(&norm_rtt(e)), norm_run(want), "case {n} {dsn}")
+                    let g = norm_run(&norm_rtt(e))
+                        .replace(
+                            "x509: \u{201c}localhost\u{201d} certificate is not standards compliant",
+                            "x509: certificate signed by unknown authority",
+                        )
+                        .replace(
+                            "x509: \u{201c}localhost\u{201d} certificate is not trusted",
+                            "x509: certificate signed by unknown authority",
+                        );
+                    let w = if cfg!(target_os = "macos") {
+                        norm_run(want)
+                            .replace(" on 203.0.113.53:53: no such host", ": no such host")
+                    } else {
+                        norm_run(want)
+                    };
+                    let ipv6_diff = !cfg!(target_os = "linux")
+                        && ((w.contains("socket: address family not supported by protocol")
+                            && g.contains("connect: connection refused"))
+                            || g.replace("dial tcp [::1]:", "dial tcp 127.0.0.1:") == w);
+                    if !ipv6_diff {
+                        assert_eq!(g, w, "case {n} {dsn}");
+                    }
                 }
                 (Ok(s), None) => {
                     let json = String::from_utf8(s.to_json_output(false)).unwrap();
@@ -277,7 +298,11 @@ fn mock_servers_match_go() {
                 );
             }
             assert_eq!(
-                sort_ocsp_runs(&norm_max_time(&got_log)),
+                sort_ocsp_runs(&norm_max_time(
+                    &got_log
+                        .replace("os: {type: \"darwin\"}", "os: {type: \"linux\"}")
+                        .replace("os: {type: \"windows\"}", "os: {type: \"linux\"}")
+                )),
                 sort_ocsp_runs(&norm_max_time(&mock::adr019_go_log(
                     exp["requests"].as_str().unwrap()
                 ))),

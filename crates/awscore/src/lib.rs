@@ -4,16 +4,16 @@
 //! net/http and crypto/tls in pure Rust), with Go's exact error texts:
 //!
 //! - `awscfg`: `config.LoadDefaultConfig` (environment, shared config / credentials files,
-//! region, endpoints, retry and defaults modes, CA bundle);
+//!   region, endpoints, retry and defaults modes, CA bundle);
 //! - `credchain` + `creds`: the SDK credential chain (environment, shared static keys,
-//! AssumeRole, web identity, SSO, login sessions, container credentials in
-//! `endpointcreds`, IMDS in `imds`) and `aws.CredentialsCache`;
+//!   AssumeRole, web identity, SSO, login sessions, container credentials in
+//!   `endpointcreds`, IMDS in `imds`) and `aws.CredentialsCache`;
 //! - `client`, `retry`, `goerr`, `sigv4`, `http`: the smithy middleware stack (retries, clock
-//! skew, SigV4, User-Agent, error wrapping) on `awshttp.BuildableClient`;
+//!   skew, SigV4, User-Agent, error wrapping) on `awshttp.BuildableClient`;
 //! - `endpoints`, `proto`, `sjson`, `xml`, `schema`: endpoint rules and the awsJson1.0,
-//! restJson1 and awsQuery codecs of the services tbls talks to (DynamoDB, STS, SSO, SSO OIDC);
+//!   restJson1 and awsQuery codecs of the services tbls talks to (DynamoDB, STS, SSO, SSO OIDC);
 //! - `env`, `rt`, `ini`: the environment, the runtime hooks (clock, random reader, sleeping,
-//! logging) and the SDK's INI parser.
+//!   logging) and the SDK's INI parser.
 //!
 //! Errors are [`schema_rs::Error`]: `Go(msg)` is Go's `err.Error()` (or, for Go-internal
 //! diagnostics, a meaningful text); `Unsupported` only carries a recorded Go crash (D7,

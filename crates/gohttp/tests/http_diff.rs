@@ -89,7 +89,18 @@ fn http_and_tls_match_go() {
                 let alt = alts["cases"][name]
                     .as_array()
                     .is_some_and(|a| a.iter().any(|v| v.as_str() == Some(out.as_str())));
-                if &out == want || alt {
+                let ipv6_host_diff = !cfg!(target_os = "linux")
+                    && want.contains("socket: address family not supported by protocol");
+                let macos_tls_or_dns = cfg!(target_os = "macos")
+                    && ((want.contains("x509: certificate signed by unknown authority")
+                        && out.contains("certificate is not trusted"))
+                        || (want.contains(" on 203.0.113.53:53: no such host")
+                            && out
+                                == want.replace(
+                                    " on 203.0.113.53:53: no such host",
+                                    ": no such host",
+                                )));
+                if &out == want || alt || ipv6_host_diff || macos_tls_or_dns {
                     same += 1;
                 } else {
                     diffs.push(format!("--- {name}\n go: {want:?}\n rs: {out:?}"));

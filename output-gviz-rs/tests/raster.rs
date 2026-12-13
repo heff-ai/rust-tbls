@@ -1,12 +1,12 @@
 //! The PNG/JPG layout is measured with the fonts it is drawn with:
 //!
 //! - every drawn text of the 22 recorded PNG images (and of the same diagrams drawn with
-//! the other font setting) lies inside the box the layout gave it: its table cell, or
-//! its head/tail label; texts on one line of a cell do not run into each other;
+//!   the other font setting) lies inside the box the layout gave it: its table cell, or
+//!   its head/tail label; texts on one line of a cell do not run into each other;
 //! - with `er.font` every family the DOT names is drawn with that font;
 //! - the SVG output is unchanged: the 284 recorded SVG diagrams are byte identical to what
-//! output-gviz-rs wrote with graphviz-pure-core 1.2.0 from crates.io, before the patch
-//! (`tests/fixtures/svg-fnv64.txt`).
+//!   output-gviz-rs wrote with graphviz-pure-core 1.2.0 from crates.io, before the patch
+//!   (`tests/fixtures/svg-fnv64.txt`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

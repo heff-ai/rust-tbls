@@ -12,9 +12,9 @@
 //!
 //! Go's operations on such strings, as the outputs need them:
 //! - bytes out (Markdown, DOT, PlantUML, Mermaid, YAML, templates, file names): [`go_bytes`],
-//! [`unescape_buffer`];
+//!   [`unescape_buffer`];
 //! - `for range`, `[]rune(s)`, `utf8.RuneCountInString`, `encoding/json`, `regexp`, widths:
-//! each invalid byte is one `utf8.RuneError` (U+FFFD), [`go_runes`], [`go_lossy`];
+//!   each invalid byte is one `utf8.RuneError` (U+FFFD), [`go_runes`], [`go_lossy`];
 //! - `<` on strings (sort): byte order, [`go_cmp`].
 
 use std::borrow::Cow;

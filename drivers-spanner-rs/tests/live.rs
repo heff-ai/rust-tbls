@@ -1,15 +1,15 @@
 //! Live checks over the network, skipped unless their variable is set:
 //!
 //! - `SPANNER_RS_LIVE_EMULATOR=<host:grpc-port>`: a Cloud Spanner emulator prepared with
-//! `tests/fixtures/emulator/setup.py http://<host:rest-port>`; every DSN of
-//! `emulator/dsns.txt` must give Go's recorded output (`emulator/expected.json.gz`).
+//!   `tests/fixtures/emulator/setup.py http://<host:rest-port>`; every DSN of
+//!   `emulator/dsns.txt` must give Go's recorded output (`emulator/expected.json.gz`).
 //! - `SPANNER_RS_LIVE_SCRIPTED=<host:port>`: the scripted Go server
-//! (`fixtures/probes/fakespanner.go.txt` with `fake/scenarios.json`); every scenario must
-//! give Go's recorded output, through the real HTTP/2 transport (incl. the 30 s
-//! CreateSession deadline of `cs-unavail-forever`).
+//!   (`fixtures/probes/fakespanner.go.txt` with `fake/scenarios.json`); every scenario must
+//!   give Go's recorded output, through the real HTTP/2 transport (incl. the 30 s
+//!   CreateSession deadline of `cs-unavail-forever`).
 //! - `SPANNER_RS_LIVE_GOOGLE=1`: real `spanner.googleapis.com` (through `HTTPS_PROXY` when
-//! set) with a throwaway service-account key: Google's `Unauthenticated` answer must be the
-//! text Go printed.
+//!   set) with a throwaway service-account key: Google's `Unauthenticated` answer must be the
+//!   text Go printed.
 //!
 //! Run: `SPANNER_RS_LIVE_EMULATOR=localhost:9010 cargo test --test live -- --nocapture`.
 

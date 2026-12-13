@@ -1126,7 +1126,7 @@ mod tests {
 
     /// Formerly declined: a `tbls-driver-*` found in a PATH directory whose name is not
     /// UTF-8 is handed to cmd-rs with Go's bytes (escapes); a relative one is ErrDot.
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn ext_driver_in_a_non_utf8_directory() {
         use std::os::unix::ffi::OsStrExt;

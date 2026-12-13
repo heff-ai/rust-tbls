@@ -5,21 +5,21 @@
 //! `[REDACTED ...]` marker):
 //!
 //! - URL userinfo: `scheme://user:pass@host` keeps the user name (`user:xxxxx@`); a userinfo
-//! without a password (often a token, `github://TOKEN@...`) is replaced whole. The same for
-//! go-sql-driver DSNs (`user:pass@tcp(host)/db`).
+//!   without a password (often a token, `github://TOKEN@...`) is replaced whole. The same for
+//!   go-sql-driver DSNs (`user:pass@tcp(host)/db`).
 //! - `key=value` / `key: value` / `"key": "value"` pairs whose key names a secret (password,
-//! passwd, pwd, secret, token, api key, private key, passphrase, passcode, signature, `sig`,
-//! SAS, account/shared access keys, AWS secret keys and session tokens), in URL queries,
-//! libpq/ADO connection strings, JSON and INI-style text.
+//!   passwd, pwd, secret, token, api key, private key, passphrase, passcode, signature, `sig`,
+//!   SAS, account/shared access keys, AWS secret keys and session tokens), in URL queries,
+//!   libpq/ADO connection strings, JSON and INI-style text.
 //! - HTTP header lines carrying credentials (`Authorization`, `Proxy-Authorization`,
-//! `Cookie`, `Set-Cookie`, API-key and token headers) and `Bearer`/`Basic` credentials
-//! anywhere.
+//!   `Cookie`, `Set-Cookie`, API-key and token headers) and `Bearer`/`Basic` credentials
+//!   anywhere.
 //! - PEM private key blocks (complete or cut off).
 //! - JWTs and well-known token formats (GitHub, Databricks PATs, AWS access key ids, Google
-//! API keys, Slack).
+//!   API keys, Slack).
 //! - The value of every environment variable whose name says it holds a secret (for example
-//! `PGPASSWORD`, `MYSQL_PWD`, `AWS_SECRET_ACCESS_KEY`, `DATABRICKS_TOKEN`,
-//! `AZURE_CLIENT_SECRET`, `GITHUB_TOKEN`), wherever it appears.
+//!   `PGPASSWORD`, `MYSQL_PWD`, `AWS_SECRET_ACCESS_KEY`, `DATABRICKS_TOKEN`,
+//!   `AZURE_CLIENT_SECRET`, `GITHUB_TOKEN`), wherever it appears.
 
 use std::sync::OnceLock;
 

@@ -5,16 +5,16 @@
 //! Graphviz's built-in metric tables and is not affected by anything here.
 //!
 //! - Without `er.font`: bundled Arimo Regular and Bold (SIL OFL 1.1, `fonts/OFL.txt`,
-//! Arial's metrics). `Arial`, `Helvetica`, `Times` and the generic families resolve to
-//! Arimo, regular or bold by weight; `Arial Bold` (the face tbls' templates give table
-//! names) to Arimo Bold, which is how Pango reads that name: family Arial, weight bold.
+//!   Arial's metrics). `Arial`, `Helvetica`, `Times` and the generic families resolve to
+//!   Arimo, regular or bold by weight; `Arial Bold` (the face tbls' templates give table
+//!   names) to Arimo Bold, which is how Pango reads that name: family Arial, weight bold.
 //! - With `er.font` (Go `getFaceFunc`: a font file path, or a keyword matched against the
-//! system fonts, `ffff.FuzzyFindPath`, resolved with Go's rules and error messages):
-//! every family the DOT names (`Arial`, `Arial Bold`, the PostScript and generic names)
-//! resolves to that font, as go-graphviz's font loader drew all text with it. The
-//! bundled faces only draw characters the font lacks. Bold text (`Arial Bold`,
-//! `font-weight` bold) uses the font's own weight when it is bold, its `wght` axis when
-//! it is a variable font, else a synthetic bold ([`Bold::Synthetic`]).
+//!   system fonts, `ffff.FuzzyFindPath`, resolved with Go's rules and error messages):
+//!   every family the DOT names (`Arial`, `Arial Bold`, the PostScript and generic names)
+//!   resolves to that font, as go-graphviz's font loader drew all text with it. The
+//!   bundled faces only draw characters the font lacks. Bold text (`Arial Bold`,
+//!   `font-weight` bold) uses the font's own weight when it is bold, its `wght` axis when
+//!   it is a variable font, else a synthetic bold ([`Bold::Synthetic`]).
 
 use crate::fuzzy;
 use crate::gostd::{self, go_err};

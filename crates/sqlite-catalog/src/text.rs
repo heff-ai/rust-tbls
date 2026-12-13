@@ -176,7 +176,9 @@ pub fn utf8_to_utf16(b: &[u8]) -> Vec<u16> {
 
 /// The UTF-16 code units of `b` (`big_endian` or little-endian), an odd trailing byte dropped.
 pub fn utf16_units(b: &[u8], big_endian: bool) -> Vec<u16> {
-    b.chunks_exact(2)
+    b.as_chunks::<2>()
+        .0
+        .iter()
         .map(|c| {
             let pair = [
                 c.first().copied().unwrap_or(0),

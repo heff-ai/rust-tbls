@@ -1492,10 +1492,7 @@ fn in_validity_range(cur: i128, this: &GoTime, next: &GoTime) -> bool {
         return false;
     }
     let tol = (sub(ns(next), ns(this)) / 100).max(MAX_CLOCK_SKEW_NS);
-    if sub(ns(next) + i128::from(tol), cur) < 0 {
-        return false;
-    }
-    true
+    sub(ns(next) + i128::from(tol), cur) >= 0
 }
 
 /// `validateOCSP`.
@@ -1704,7 +1701,9 @@ fn parse_asn1_string(
                 _ => v,
             };
             let units: Vec<u16> = v
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|c| u16::from(c[0]) << 8 | u16::from(c[1]))
                 .collect();
             // UCS-2: noncharacters and surrogates are rejected.

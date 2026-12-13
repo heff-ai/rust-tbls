@@ -5,14 +5,14 @@
 //!
 //! Scenario (JSON):
 //! - `logins`: responses to the n-th `/session/v1/login-request` (the last one repeats);
-//! in bodies, `$TOKEN$`/`$MASTER$` become `token-<n>`/`master-<n>` and the string
-//! `"$SID$"` the number `<n>` (plus `sid_base`).
+//!   in bodies, `$TOKEN$`/`$MASTER$` become `token-<n>`/`master-<n>` and the string
+//  !   `"$SID$"` the number `<n>` (plus `sid_base`).
 //! - `queries`: `{sql, bindings (values in order, or null), responses}`; repeated
-//! statements take the next response (the last one repeats). Unknown statements answer a
-//! SQL compilation error.
+//!   statements take the next response (the last one repeats). Unknown statements answer   a
+//!   SQL compilation error.
 //! - `gets`: responses by path for GET requests (query results, chunks).
-//! - `posts`: responses by path for other POSTs (`/telemetry/send`, `/session`,
-//! `/session/token-request`, `/session/heartbeat`).
+//! - `posts`: responses by path for other POSTs (`/telemetry/send`, `/sessio  n`,
+//!   `/session/token-request`, `/session/heartbeat`).
 //!
 //! A response is `{status, body (JSON value) | body_text | body_b64, headers, gzip,
 //! content_type, truncate}`; `$BASE$` in texts becomes `http://127.0.0.1:<port>`.

@@ -3,16 +3,16 @@
 //! `PROVIDER`.
 //!
 //! - AWS: credentials and region from aws-sdk-go-v2's `LoadDefaultConfig` with
-//! `WithEC2IMDSRegion` (`crates/awscore`), then a SigV4-signed STS `GetCallerIdentity`
-//! request envelope (never sent; the regional endpoint from the STS endpoint rules or
-//! `workloadIdentityHost`), base64 JSON. Role chaining (`workloadIdentityImpersonationPath`:
-//! STS AssumeRole per role through awscore) and the outbound token
-//! (`workloadIdentityAwsUseOutboundToken`, STS `GetWebIdentityToken`) are reproduced.
+//!   `WithEC2IMDSRegion` (`crates/awscore`), then a SigV4-signed STS `GetCallerIdentity`
+//!   request envelope (never sent; the regional endpoint from the STS endpoint rules or
+//!   `workloadIdentityHost`), base64 JSON. Role chaining (`workloadIdentityImpersonationPath`:
+//!   STS AssumeRole per role through awscore) and the outbound token
+//!   (`workloadIdentityAwsUseOutboundToken`, STS `GetWebIdentityToken`) are reproduced.
 //! - GCP: the metadata server's identity token (`http://metadata.google.internal`, no proxy),
-//! or with an impersonation path the metadata access token and IAM Credentials
-//! `generateIdToken`.
+//!   or with an impersonation path the metadata access token and IAM Credentials
+//!   `generateIdToken`.
 //! - AZURE: the managed identity token from IMDS (`http://169.254.169.254`) or, with
-//! `IDENTITY_ENDPOINT` (App Service / Functions), from that local endpoint.
+//!   `IDENTITY_ENDPOINT` (App Service / Functions), from that local endpoint.
 //! - OIDC: the DSN's token (or token file).
 //!
 //! JWT claims are read as golang-jwt v5's `ParseUnverified` reads them (its error texts).

@@ -2,20 +2,20 @@
 //! user's browser:
 //!
 //! - [`open_browser`]: gosnowflake `openBrowser` (`url.ParseRequestURI`, http/https only) on
-//! `github.com/pkg/browser` `OpenURL`: Linux runs the first of `xdg-open`,
-//! `x-www-browser`, `www-browser` that `exec.LookPath` finds, macOS `open`, each with the
-//! URL as its only argument (no shell), stdin `/dev/null`, stdout and stderr tbls' own, and
-//! waits for it; Windows calls `ShellExecuteW(0, NULL, url, NULL, NULL, SW_SHOWNORMAL)`.
-//! pkg/browser reads no `BROWSER` variable (xdg-open itself may). A failure is returned as
-//! Go returns it (gosnowflake does not print the URL; it logs `failed to open a browser`).
+//!   `github.com/pkg/browser` `OpenURL`: Linux runs the first of `xdg-open`,
+//!   `x-www-browser`, `www-browser` that `exec.LookPath` finds, macOS `open`, each with the
+//!   URL as its only argument (no shell), stdin `/dev/null`, stdout and stderr tbls' own, and
+//!   waits for it; Windows calls `ShellExecuteW(0, NULL, url, NULL, NULL, SW_SHOWNORMAL)`.
+//!   pkg/browser reads no `BROWSER` variable (xdg-open itself may). A failure is returned as
+//!   Go returns it (gosnowflake does not print the URL; it logs `failed to open a browser`).
 //! - [`create_local_tcp_listener`]: `createLocalTCPListener` (`0.0.0.0:<port>` opened and
-//! closed, then `localhost:<port>`, i.e. 127.0.0.1).
+//!   closed, then `localhost:<port>`, i.e. 127.0.0.1).
 //! - [`receive_external_browser_callback`]: the `net/http` server of
-//! `receiveExternalBrowserCallback` (Origin / CORS checks against the account URL, GET
-//! `/?token=` and POST JSON or form callbacks, `Connection: close` responses, 10 s read and
-//! write timeouts per connection, the first token wins).
+//!   `receiveExternalBrowserCallback` (Origin / CORS checks against the account URL, GET
+//!   `/?token=` and POST JSON or form callbacks, `Connection: close` responses, 10 s read and
+//!   write timeouts per connection, the first token wins).
 //! - [`oauth_socket`]: `handleOAuthSocket` (one connection, read until a short read, a raw
-//! `HTTP/1.1 200 OK` response written after the token exchange).
+//!   `HTTP/1.1 200 OK` response written after the token exchange).
 //!
 //! Nothing here logs or prints the tokens; the listener only binds the loopback interface.
 

@@ -310,7 +310,7 @@ impl<S: Read + Write> Channel<S> {
         match t {
             SETTINGS => {
                 if flags & ACK == 0 {
-                    for s in p.chunks_exact(6) {
+                    for s in p.as_chunks::<6>().0 {
                         let id = (be32(s, 0) >> 16) as u16;
                         let v = be32(s, 2);
                         match id {

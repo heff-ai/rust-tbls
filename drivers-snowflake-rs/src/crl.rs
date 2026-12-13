@@ -1446,7 +1446,7 @@ fn valid_name(raw: &[u8]) -> Result<bool> {
                         _ => v,
                     };
                     v.len() % 2 == 0
-                        && v.chunks_exact(2).all(|c| {
+                        && v.as_chunks::<2>().0.iter().all(|c| {
                             let p = u16::from(c[0]) << 8 | u16::from(c[1]);
                             !(p == 0xfffe
                                 || p == 0xffff

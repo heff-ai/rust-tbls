@@ -3,18 +3,18 @@
 //! `ServiceName = WinCredPrefix = "snowflake_credential_cache"`), .
 //!
 //! - macOS (the release binary is built with cgo, so keyring's `keychain` backend on
-//! 99designs/go-keychain): a generic password item with service
-//! `snowflake_credential_cache` and account = the token key
-//! (`SnowflakeTokenCache.v2.<type>.<sha256>`, [`crate::credcache::Spec::build_key`]).
-//! `Set` adds it with `kSecAttrAccess` = `SecAccessCreate("", [])` (no application is
-//! trusted: macOS asks the user before any program, tbls included, reads it, exactly as for
-//! the Go binary's items); on `errSecDuplicateItem` it looks the item up and updates its
-//! data (`SecItemUpdate`). `Get` is `SecItemCopyMatching` (match limit one, attributes and
-//! data), `Remove` `SecItemDelete`.
+//!   99designs/go-keychain): a generic password item with service
+//!   `snowflake_credential_cache` and account = the token key
+//!   (`SnowflakeTokenCache.v2.<type>.<sha256>`, [`crate::credcache::Spec::build_key`]).
+//!   `Set` adds it with `kSecAttrAccess` = `SecAccessCreate("", [])` (no application is
+//!   trusted: macOS asks the user before any program, tbls included, reads it, exactly as for
+//!   the Go binary's items); on `errSecDuplicateItem` it looks the item up and updates its
+//!   data (`SecItemUpdate`). `Get` is `SecItemCopyMatching` (match limit one, attributes and
+//!   data), `Remove` `SecItemDelete`.
 //! - Windows (keyring's `wincred` backend on danieljoos/wincred): a generic credential
-//! `snowflake_credential_cache:snowflake_credential_cache:<key>` (`CredReadW`,
-//! `CredWriteW` with `CRED_PERSIST_LOCAL_MACHINE`, an empty comment and no user name,
-//! `CredDeleteW`).
+//!   `snowflake_credential_cache:snowflake_credential_cache:<key>` (`CredReadW`,
+//!   `CredWriteW` with `CRED_PERSIST_LOCAL_MACHINE`, an empty comment and no user name,
+//!   `CredDeleteW`).
 //!
 //! Every failure is a debug line in Go (not printed at tbls' `error` level) and leaves the
 //! cache unused; a missing item reads as "". Tokens are only passed to the OS API: never

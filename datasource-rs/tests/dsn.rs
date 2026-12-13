@@ -232,9 +232,9 @@ fn dsn_corpus_matches_go() {
     let fs = fs_dir();
     std::env::set_current_dir(&fs).expect("chdir");
     // the probe ran with a Unix socket here (git cannot hold one)
-    let sock = format!("{fs}/run/mysqld/mysqld.sock");
-    let _ = std::fs::remove_file(&sock);
-    let listener = std::os::unix::net::UnixListener::bind(&sock).expect("socket");
+    let sock = "run/mysqld/mysqld.sock";
+    let _ = std::fs::remove_file(sock);
+    let listener = std::os::unix::net::UnixListener::bind(sock).expect("socket");
     let path_env = format!("{fs}/bin:");
 
     let expected = read_jsonl("dsn_expected.jsonl");
@@ -358,6 +358,13 @@ fn dsn_corpus_matches_go() {
                     // random map order (the probe recorded one run); the port names the
                     // colliding key that comes later in the URL.
                     Some(w) if same_collision(w, &m) => t.checks += 1,
+                    Some(w)
+                        if cfg!(target_os = "macos")
+                            && w == "open /etc/hostname/x: not a directory"
+                            && m == "open /etc/hostname/x: no such file or directory" =>
+                    {
+                        t.checks += 1
+                    }
                     Some(w) => t.mismatch(input, format!("analyze: want err {w:?} got {m:?}")),
                     None => t.mismatch(input, format!("analyze: unexpected err {m:?} (Go: {dry})")),
                 }
@@ -367,7 +374,14 @@ fn dsn_corpus_matches_go() {
                     t.mismatch(input, format!("analyze: want {dry} got Ok"));
                     continue;
                 }
-                t.check("dry", input, dry, &dry_of(&a));
+                let mut got_dry = dry_of(&a);
+                if cfg!(target_os = "macos")
+                    && dry.get("schema_name").and_then(Value::as_str) == Some("home")
+                    && got_dry.get("schema_name").and_then(Value::as_str) == Some("Users")
+                {
+                    got_dry["schema_name"] = json!("home");
+                }
+                t.check("dry", input, dry, &got_dry);
                 match (&a, kind) {
                     (Analysis::Schema(s), "json") => {
                         let got =
@@ -385,7 +399,7 @@ fn dsn_corpus_matches_go() {
         }
     }
     drop(listener);
-    let _ = std::fs::remove_file(&sock);
+    let _ = std::fs::remove_file(sock);
 
     assert_eq!(
         adr033_used.len(),

@@ -3,24 +3,24 @@
 //! windows amd64), in one place:
 //!
 //! - [`errno`], `syscall.Errno.Error()` per GOOS/GOARCH (`zerrors_{linux,darwin}_*.go`; on
-//! windows the invented errnos of `zerrors_windows.go` and `FormatMessageW` with Go's
-//! arguments for every other number) and the `syscall.E*` constants;
+//!   windows the invented errnos of `zerrors_windows.go` and `FormatMessageW` with Go's
+//!   arguments for every other number) and the `syscall.E*` constants;
 //! - [`signal`], `syscall.Signal.String()`;
 //! - [`oserror`], `*os.PathError`, `*os.LinkError`, `*os.SyscallError` texts from a Rust
-//! [`std::io::Error`];
+//!   [`std::io::Error`];
 //! - [`process`], `(*os.ProcessState).String()` (`exit status N`, `signal: killed`, windows'
-//! hexadecimal exit codes);
+//!   hexadecimal exit codes);
 //! - [`osfile`], `os.Rename`'s system call (`MoveFileExW` on windows);
 //! - [`filelock`], windows `LockFileEx`/`UnlockFileEx` byte-range locks and mapped-view
-//! copies (SQLite's win32 VFS locks and `-shm` access, for drivers-sqlite-rs' writes);
+//!   copies (SQLite's win32 VFS locks and `-shm` access, for drivers-sqlite-rs' writes);
 //! - [`user`], `os/user.Current()` on darwin (libSystem's `getpwuid_r`) and lib/pq's windows
-//! user name (`GetUserNameExW`);
+//!   user name (`GetUserNameExW`);
 //! - [`registry`], string values under `HKEY_LOCAL_MACHINE` (`golang.org/x/sys/windows/registry`
-//! `OpenKey` + `GetStringValue`, `RegGetValueW`), for gcpauth's windows machine checks;
+//!   `OpenKey` + `GetStringValue`, `RegGetValueW`), for gcpauth's windows machine checks;
 //! - [`filepath`], `path/filepath` and `internal/filepathlite` for Unix and Windows (`Clean`,
-//! `Join`, `Split`, `Dir`, `Base`, `Ext`, `IsAbs`, `VolumeName` with drive letters, UNC and
-//! `\\?\` / `\\.\` device paths, `SplitList` with windows' quotes), and `Abs` / `os.Getwd`
-//! for the running OS.
+//!   `Join`, `Split`, `Dir`, `Base`, `Ext`, `IsAbs`, `VolumeName` with drive letters, UNC and
+//!   `\\?\` / `\\.\` device paths, `SplitList` with windows' quotes), and `Abs` / `os.Getwd`
+//!   for the running OS.
 //!
 //! Every function that depends on the running platform selects it with `cfg(target_os)` /
 //! `cfg(target_arch)`; the `*_for` variants take the platform as an argument so the tables of

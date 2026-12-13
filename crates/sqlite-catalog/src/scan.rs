@@ -3,14 +3,14 @@
 //! points SQLite makes them, so that a corrupt file fails exactly where SQLite fails:
 //!
 //! * the B-tree cursor (`moveToRoot`, `moveToChild`, `moveToLeftmost`, `sqlite3BtreeNext`,
-//! `getAndInitPage`, `btreeInitPage`, `decodeFlags`): page numbers out of range, unknown
-//! page types, too many cells, empty or index pages below a table page, more than 19
-//! levels;
+//!   `getAndInitPage`, `btreeInitPage`, `decodeFlags`): page numbers out of range, unknown
+//!   page types, too many cells, empty or index pages below a table page, more than 19
+//!   levels;
 //! * the cell (`findCell`, `btreeParseCellPtr`, `fetchPayload`) and the record as `OP_Column`
-//! reads columns 0..4 one at a time (header size, the header/body size checks, serial types
-//! 10 and 11 as NULL, NaN as NULL), the local part and the overflow chain
-//! (`sqlite3VdbeMemFromBtree`, `accessPayload`, `getOverflowPage` with its pointer-map
-//! guess in auto-vacuum databases).
+//!   reads columns 0..4 one at a time (header size, the header/body size checks, serial types
+//!   10 and 11 as NULL, NaN as NULL), the local part and the overflow chain
+//!   (`sqlite3VdbeMemFromBtree`, `accessPayload`, `getOverflowPage` with its pointer-map
+//!   guess in auto-vacuum databases).
 //!
 //! Every error is SQLite's `database disk image is malformed` (also for a cell that would make
 //! SQLite read past the end of its page buffer).

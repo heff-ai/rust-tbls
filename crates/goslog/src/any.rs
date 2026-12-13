@@ -2,15 +2,15 @@
 //! use them:
 //!
 //! - [`unmarshal`]: `json.Unmarshal(b, &v)` with `v` a `map[string]any` / `[]any` / `any`
-//! (numbers become `float64`; a number out of `float64` range is an error; duplicate object
-//! names: the last one wins, without merging; strings with Go's `unquote`, invalid UTF-8
-//! as U+FFFD per byte).
+//!   (numbers become `float64`; a number out of `float64` range is an error; duplicate object
+//!   names: the last one wins, without merging; strings with Go's `unquote`, invalid UTF-8
+//!   as U+FFFD per byte).
 //! - [`Any::encode`]: `json.NewEncoder(w)` with `SetEscapeHTML(false)` then `Encode(v)`
-//! (without the trailing newline): map keys sorted, `float64` in encoding/json's format,
-//! strings with jsontext's escapes (`\b \f \n \r \t`, other controls `\u00xx`, `"` and
-//! `\\`, U+2028/U+2029 as `\u2028`/`\u2029`, no HTML escaping).
+//!   (without the trailing newline): map keys sorted, `float64` in encoding/json's format,
+//!   strings with jsontext's escapes (`\b \f \n \r \t`, other controls `\u00xx`, `"` and
+//!   `\\`, U+2028/U+2029 as `\u2028`/`\u2029`, no HTML escaping).
 //! - [`compact`]: `json.Compact` (jsontext `AppendFormat` with `PreserveRawStrings`: only the
-//! whitespace between tokens goes; invalid input is an error).
+//!   whitespace between tokens goes; invalid input is an error).
 
 use std::collections::BTreeMap;
 

@@ -15,16 +15,16 @@
 //! What the child sees is reproduced, not only what tbls prints:
 //!
 //! - argv is `[bin]`; the environment is Go's `os.Environ()` (the startup environment with
-//! later duplicates of a name dropped, as `syscall.copyenv` does, and every `os.Setenv` tbls
-//! made applied in place) plus the extra variables, after `dedupEnv` (the last value of a
-//! name wins, in its position). The order is Go's, which `std::process::Command` (a sorted
-//! map) cannot give, so the child is started with `posix_spawn`.
+//!   later duplicates of a name dropped, as `syscall.copyenv` does, and every `os.Setenv` tbls
+//!   made applied in place) plus the extra variables, after `dedupEnv` (the last value of a
+//!   name wins, in its position). The order is Go's, which `std::process::Command` (a sorted
+//!   map) cannot give, so the child is started with `posix_spawn`.
 //! - stdin is `/dev/null` (opened before the pipe, as `childStdin` does), stdout a pipe, fd 2
-//! the parent's fd 2 (close-on-exec cleared, like Go's `fd[i] == i` case).
+//!   the parent's fd 2 (close-on-exec cleared, like Go's `fd[i] == i` case).
 //! - Signals: the child starts with the signal mask tbls started with (Go restores
-//! `m.sigmask`, the startup mask) and default dispositions for every signal the Go runtime
-//! installs a handler for (`runtime.clearSignalHandlers`); `SIGHUP`/`SIGINT` ignored at
-//! startup and the `_SigDefault` job-control signals keep their inherited disposition.
+//!   `m.sigmask`, the startup mask) and default dispositions for every signal the Go runtime
+//!   installs a handler for (`runtime.clearSignalHandlers`); `SIGHUP`/`SIGINT` ignored at
+//!   startup and the `_SigDefault` job-control signals keep their inherited disposition.
 //!
 //! Errors are Go's texts: `open /dev/null: ...`, `pipe2: ...`,
 //! `exec: environment variable contains NUL`, `fork/exec <bin>: <errno>`, and

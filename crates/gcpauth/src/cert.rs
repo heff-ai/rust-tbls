@@ -2,14 +2,14 @@
 //! tbls' clients go through find them:
 //!
 //! - [`auth_default_provider`], `cloud.google.com/go/auth/internal/transport/cert.DefaultProvider`
-//! (the transport of both clients: BigQuery's HTTP transport, Spanner's gRPC channels):
-//! the workload `certificate_config.json` (`cert_configs.workload.cert_path/key_path`),
-//! then the Enterprise Certificate Proxy, then the SecureConnect helper command
-//! (`~/.secureConnect/context_aware_metadata.json`, `cert_provider_command`), which is run
-//! once here, as Go probes it.
+//!   (the transport of both clients: BigQuery's HTTP transport, Spanner's gRPC channels):
+//!   the workload `certificate_config.json` (`cert_configs.workload.cert_path/key_path`),
+//!   then the Enterprise Certificate Proxy, then the SecureConnect helper command
+//!   (`~/.secureConnect/context_aware_metadata.json`, `cert_provider_command`), which is run
+//!   once here, as Go probes it.
 //! - [`api_default_source`], `google.golang.org/api/internal/cert.DefaultSource` (BigQuery's
-//! endpoint choice and the impersonation client): the Enterprise Certificate Proxy, then
-//! SecureConnect (the command runs at the first TLS handshake that asks for a certificate).
+//!   endpoint choice and the impersonation client): the Enterprise Certificate Proxy, then
+//!   SecureConnect (the command runs at the first TLS handshake that asks for a certificate).
 //!
 //! Both are `sync.Once` per process in Go: the result (or error) is cached in
 //! [`crate::ProcessState`].

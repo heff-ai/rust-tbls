@@ -3,6 +3,8 @@
 //! in the same layout: `PATH` directories holding `tbls-*` executables (one of them answers
 //! `__complete` itself), names that are not UTF-8 or hold a newline, directories, symlinks.
 
+#![cfg(target_os = "linux")]
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -53,7 +55,7 @@ fn build(root: &Path, layout: &[Value]) {
     }
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn recorded_go_completions() {
     let fx: Value = serde_json::from_slice(&std::fs::read(FIXTURE).unwrap()).unwrap();
@@ -152,7 +154,7 @@ fn recorded_go_completions() {
 
 /// A `PATH` that is valid UTF-8 but holds U+FFFD, and one that is not UTF-8, are both
 /// answered (Go: `zz\ttbls-zz`; the directories are read at `PATH`'s bytes).
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn path_with_replacement_character() {
     use std::ffi::OsStr;

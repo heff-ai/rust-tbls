@@ -3,14 +3,14 @@
 //! of these primitives.
 //!
 //! - [`parse_response`] / [`parse_response_for_cert`]: `ocsp.ParseResponse(ForCert)`, with
-//! Go's `ParseError`/`ResponseError` texts and Go's signature checks
-//! (`issuer.CheckSignature`, `bad OCSP signature: ...`, `bad signature on embedded
+//!   Go's `ParseError`/`ResponseError` texts and Go's signature checks
+//!   (`issuer.CheckSignature`, `bad OCSP signature: ...`, `bad signature on embedded
 //! certificate: ...`).
 //! - [`create_request`], [`Request::marshal`], [`parse_request`]: `ocsp.CreateRequest`,
-//! `Request.Marshal`, `ocsp.ParseRequest` (byte-identical DER).
+//!   `Request.Marshal`, `ocsp.ParseRequest` (byte-identical DER).
 //! - [`check_signature`]: `x509.Certificate.CheckSignature(algo, signed, signature)` (SHA-1
-//! allowed, as for OCSP), and [`GoTime`] for the `time.Time` values (`String()`,
-//! `IsZero()`).
+//!   allowed, as for OCSP), and [`GoTime`] for the `time.Time` values (`String()`,
+//!   `IsZero()`).
 //!
 //! Go decodes with `encoding/asn1`; DER this reader rejects is reported as
 //! `asn1: structure error: malformed DER` (both fail; Go's exact asn1 text is not

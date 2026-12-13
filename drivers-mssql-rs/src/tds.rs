@@ -183,7 +183,11 @@ pub(crate) fn ucs22str(b: &[u8]) -> Result<String> {
     if !b.len().is_multiple_of(2) {
         return Err(malformed("odd UCS-2 length"));
     }
-    let units = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]));
+    let units = b
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes([c[0], c[1]]));
     Ok(char::decode_utf16(units)
         .map(|r| r.unwrap_or(char::REPLACEMENT_CHARACTER))
         .collect())
@@ -557,7 +561,9 @@ fn read_cek_table(c: &mut Cursor<'_>) -> Result<Vec<Vec<String>>> {
             let store = usize::from(c.u8()?);
             let name = c.take(store * 2)?;
             let units: Vec<u16> = name
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|u| u16::from_le_bytes([u[0], u[1]]))
                 .collect();
             stores.push(String::from_utf16_lossy(&units));

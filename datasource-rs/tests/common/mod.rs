@@ -17,7 +17,7 @@ pub fn fs_dir() -> String {
 
 pub fn repo_dir() -> String {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("..")
         .canonicalize()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_default()

@@ -1,14 +1,14 @@
 //! Offline proof against the Go original (no Go, no network):
 //!
 //! - `emulator_replay`: Go's tbls (datasource.Analyze + output/json) was run against the
-//! official Cloud Spanner emulator through a recording gRPC proxy
-//! (`fixtures/probes/proxy.go.txt`). The Rust driver replays the recorded responses and
-//! must send byte-identical requests (method, metadata, protobuf bodies) and produce
-//! Go's JSON or error text.
+//!   official Cloud Spanner emulator through a recording gRPC proxy
+//!   (`fixtures/probes/proxy.go.txt`). The Rust driver replays the recorded responses and
+//!   must send byte-identical requests (method, metadata, protobuf bodies) and produce
+//!   Go's JSON or error text.
 //! - `scripted_server`: Go's tbls was run against a scripted Spanner gRPC server
-//! (`fixtures/probes/fakespanner.go.txt`, scenarios from `gen_scenarios.py`): status codes,
-//! retries, chunked values, resume tokens, decode errors, analysis errors. The Rust driver
-//! runs the same scripts in process and must match Go's output and requests.
+//!   (`fixtures/probes/fakespanner.go.txt`, scenarios from `gen_scenarios.py`): status codes,
+//!   retries, chunked values, resume tokens, decode errors, analysis errors. The Rust driver
+//!   runs the same scripts in process and must match Go's output and requests.
 //! - `credentials_before_network`: credential/validation errors Go returns before dialing.
 //! - `go_text_corpus`: `strconv.Quote`, `url.QueryEscape` and `validDBPattern` over a corpus.
 //!
@@ -119,10 +119,7 @@ struct Sent {
 
 fn sent_of(call: &Call) -> Sent {
     for (k, _) in &call.metadata {
-        assert!(
-            !ADR019_DROPPED.contains(&k.as_str()),
-            "the port sent {k}"
-        );
+        assert!(!ADR019_DROPPED.contains(&k.as_str()), "the port sent {k}");
     }
     let mut md: Vec<(String, String)> = call
         .metadata

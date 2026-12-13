@@ -9,7 +9,7 @@ use schema_rs::Schema;
 use serde_json::Value;
 
 fn repo_root() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sandbox")
 }
 
 fn fixture(name: &str) -> String {

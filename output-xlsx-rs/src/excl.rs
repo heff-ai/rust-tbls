@@ -5,21 +5,21 @@
 //!
 //! What excl does on disk and the port does in memory:
 //! - Every part starts as a fixed text that excl parses into its `Tag` tree and encodes back
-//! with `encoding/xml` (self-closing tags become `<x></x>`, namespace attributes survive
-//! unchanged); the texts below are those round-tripped forms, as Go writes them.
+//!   with `encoding/xml` (self-closing tags become `<x></x>`, namespace attributes survive
+//!   unchanged); the texts below are those round-tripped forms, as Go writes them.
 //! - A sheet is written when it is closed (rows, then their cells sorted by column; styles of
-//! changed cells are registered first, in insertion order). Opening a sheet again (a name
-//! with the same `strings.ToLower(NFKC(name))` key) parses that file back: rows, cells,
-//! attributes, values and column widths come back unchanged, while each cell's pending
-//! style is dropped and its style index is read from `s`. [`Sheet::reopen`] does that.
+//!   changed cells are registered first, in insertion order). Opening a sheet again (a name
+//!   with the same `strings.ToLower(NFKC(name))` key) parses that file back: rows, cells,
+//!   attributes, values and column widths come back unchanged, while each cell's pending
+//!   style is dropped and its style index is read from `s`. [`Sheet::reopen`] does that.
 //! - `SetFont` and `SetBorder` append a new font/border on every call; `SetStyle` reuses an
-//! identical `cellXfs` entry, else appends one.
+//!   identical `cellXfs` entry, else appends one.
 //! - Relationship ids: excl makes them from the clock and a random number
-//! (`"rId" + time.Now().Format("060102030405.000")` without the dot, then a random
-//! base-36 `uint64`), so two Go runs never write the same workbook. The port numbers them
-//! instead: `rId3` for sharedStrings, then `rId4`, `rId5`, ... per
-//! sheet in the order excl adds them, after excl's fixed `rId1` (styles) and `rId2`
-//! (theme). Every other byte of every part is Go's.
+//!   (`"rId" + time.Now().Format("060102030405.000")` without the dot, then a random
+//!   base-36 `uint64`), so two Go runs never write the same workbook. The port numbers them
+//!   instead: `rId3` for sharedStrings, then `rId4`, `rId5`, ... per
+//!   sheet in the order excl adds them, after excl's fixed `rId1` (styles) and `rId2`
+//!   (theme). Every other byte of every part is Go's.
 
 use crate::goxml;
 

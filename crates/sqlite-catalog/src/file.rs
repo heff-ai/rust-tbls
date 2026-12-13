@@ -384,7 +384,7 @@ struct Wal {
 /// `walChecksumBytes`.
 fn wal_checksum(big_endian: bool, data: &[u8], s: (u32, u32)) -> (u32, u32) {
     let (mut s0, mut s1) = s;
-    for c in data.chunks_exact(8) {
+    for c in data.as_chunks::<8>().0 {
         let word = |k: usize| -> u32 {
             let b = [
                 c.get(k).copied().unwrap_or(0),

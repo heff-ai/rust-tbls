@@ -11,9 +11,9 @@
 //!
 //! - [`check_valid`]: `json.Unmarshal`'s syntax check, Go's text.
 //! - [`decoder_first_value`]: `json.NewDecoder(r).Decode`'s read of the first value (its
-//! syntax errors depend on how much of the input jsontext's buffer holds).
+//!   syntax errors depend on how much of the input jsontext's buffer holds).
 //! - [`parse_valid`] / [`parse`]: the value tree ([`Node`]) with Go's `unquote` semantics
-//! (invalid UTF-8 and lone surrogates become U+FFFD).
+//!   (invalid UTF-8 and lone surrogates become U+FFFD).
 //! - [`quote`]: `strconv.Quote` / `QuoteRune` with Go's printability tables.
 
 mod isprint;

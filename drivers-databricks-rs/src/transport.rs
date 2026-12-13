@@ -106,9 +106,7 @@ pub fn gohttp_round_trip(req: &HttpRequest) -> Result<HttpResponse, TransportErr
         // CheckRedirect returning http.ErrUseLastResponse: the first response is returned
         // as is; a failed round trip is still a *url.Error.
         client.transport.round_trip(&r).map_err(|e| match e {
-            gohttp::Error::Go(cause) | gohttp::Error::Internal(cause) => {
-                TransportError::Go(cause)
-            }
+            gohttp::Error::Go(cause) | gohttp::Error::Internal(cause) => TransportError::Go(cause),
         })?
     } else {
         client.do_request(r).map_err(|e| from_gohttp(e, req))?

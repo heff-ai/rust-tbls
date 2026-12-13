@@ -552,7 +552,7 @@ fn replay_matches_go() {
 #[test]
 fn sample_docs_reproduced() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
-    let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
     let (mut same, mut diff) = (0, Vec::new());
     for (case, sample) in [
         ("sample_crypto_zcash", "bigquery_crypto_zcash"),

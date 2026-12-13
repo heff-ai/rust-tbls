@@ -149,7 +149,8 @@ fn mermaid_output_table() {
 /// golden files in testdata/.
 #[test]
 fn user_templates_golden() {
-    let testdata = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata");
+    let testdata =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/repo-testdata");
     let join = |p: &str| testdata.join(p).to_str().expect("path").to_string();
     let golden_td =
         |n: &str| std::fs::read_to_string(testdata.join(format!("{n}.golden"))).expect("golden");

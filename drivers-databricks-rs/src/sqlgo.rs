@@ -146,9 +146,9 @@ pub fn parse_dsn(dsn: &str) -> Result<SqlConfig> {
     }
 
     // makeAuthenticator
-    let auth;
+
     let username = u.username().to_string();
-    if username == "token" {
+    let auth = if username == "token" {
         let pass = u
             .user
             .as_ref()
@@ -157,7 +157,7 @@ pub fn parse_dsn(dsn: &str) -> Result<SqlConfig> {
         if pass.is_empty() {
             return Err(go(request_error("invalid DSN: empty token", None)));
         }
-        auth = SqlAuth::Pat(pass);
+        SqlAuth::Pat(pass)
     } else if !username.is_empty() {
         return Err(go(request_error(
             "invalid DSN: basic auth not enabled",
@@ -189,7 +189,7 @@ pub fn parse_dsn(dsn: &str) -> Result<SqlConfig> {
             }
             Ok(SqlAuth::Pat(t))
         };
-        auth = match auth_type.to_lowercase().as_str() {
+        match auth_type.to_lowercase().as_str() {
             "pat" => pat(access_token)?,
             "oauthm2m" => m2m(client_id, client_secret)?,
             "oauthu2m" => SqlAuth::U2m,
@@ -202,8 +202,8 @@ pub fn parse_dsn(dsn: &str) -> Result<SqlConfig> {
                     SqlAuth::None
                 }
             }
-        };
-    }
+        }
+    };
     // The remaining parameters, in ParseDSN's order.
     let int_param = |p: &mut BTreeMap<String, Vec<String>>, key: &str| -> Result<Option<i64>> {
         let (v, ok) = extract(p, key);

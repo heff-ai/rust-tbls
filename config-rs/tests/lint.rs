@@ -1,11 +1,11 @@
 //! `tbls lint` (config/lint.go + cmd/lint.go) against the Go original, without Go:
 //!
 //! - `fixtures/lint/app_cases.json`: the recorded CLI cases `rust/app-cases/lint-*`
-//! (stdout and exit status as recorded), rendered from the raw schema the probe dumped from
-//! the same database (`datasource.Analyze` + `json.Marshal`) and the case's config.
+//!   (stdout and exit status as recorded), rendered from the raw schema the probe dumped from
+//!   the same database (`datasource.Analyze` + `json.Marshal`) and the case's config.
 //! - `fixtures/lint/cases.json`: every testdata config and generated lint configs over every
-//! schema fixture, as the Go probe ran them (`config.New` + `Load` + `datasource.Analyze`
-//! of `json://` + `ModifySchema` + the rule loop of `cmd/lint.go`).
+//!   schema fixture, as the Go probe ran them (`config.New` + `Load` + `datasource.Analyze`
+//!   of `json://` + `ModifySchema` + the rule loop of `cmd/lint.go`).
 //! - `fixtures/lint/bq.json`: `checkLabelStyleBigQuery`.
 //!
 //! See `fixtures/lint/README.md` for how they were generated.

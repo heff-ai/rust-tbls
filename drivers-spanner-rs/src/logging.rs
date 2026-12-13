@@ -2,17 +2,17 @@
 //!
 //! `GOOGLE_SDK_GO_LOGGING_LEVEL` (gax-go `internallog`, through `crates/goslog`):
 //! - `cloud.google.com/go/auth/grpctransport` warns once per process when it dials with
-//! credentials (not with the emulator): `DirectPath is disabled. ...` (WARN).
+//!   credentials (not with the emulator): `DirectPath is disabled. ...` (WARN).
 //! - The generated client (`apiv1/spanner_client.go`) logs each `CreateSession` attempt
-//! (`executeRPC`): `api request` with the outgoing metadata (`headers`: the session
-//! client's metadata and the gapic headers; not the request id, which an interceptor adds
-//! later) and the request as protojson re-encoded through `map[string]any` (`payload`),
-//! then, if the RPC succeeded, `api response` with the `Session`. Each
-//! `ExecuteStreamingSql` attempt logs `api streaming client request` /
-//! `api streaming client response` (no payload) around the stream's creation.
+//!   (`executeRPC`): `api request` with the outgoing metadata (`headers`: the session
+//!   client's metadata and the gapic headers; not the request id, which an interceptor adds
+//!   later) and the request as protojson re-encoded through `map[string]any` (`payload`),
+//!   then, if the RPC succeeded, `api response` with the `Session`. Each
+//!   `ExecuteStreamingSql` attempt logs `api streaming client request` /
+//!   `api streaming client response` (no payload) around the stream's creation.
 //! - The auth library's lines (`created self-signed JWT`, token requests) come from gcpauth.
 //! - The built-in metrics exporter's `monitoring.googleapis.com` lines are not printed: the
-//! export itself is not reproduced.
+//!   export itself is not reproduced.
 //!
 //! `GOOGLE_CLOUD_SPANNER_ENABLE_LOG_CLIENT_OPTIONS`: [`client_options_line`].
 

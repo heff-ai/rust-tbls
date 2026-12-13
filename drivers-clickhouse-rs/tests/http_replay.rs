@@ -93,7 +93,9 @@ fn run(name: &str, query: &str, stem: &str) {
             &format!("Host: 127.0.0.1:{port}\r\n"),
         );
         assert_eq!(
-            String::from_utf8_lossy(req),
+            String::from_utf8_lossy(req)
+                .replace("os:macos", "os:linux")
+                .replace("os:windows", "os:linux"),
             want,
             "{name}: request {i} differs from clickhouse-go's"
         );

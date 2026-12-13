@@ -13,18 +13,18 @@
 //! read (D6: `netdns=go|cgo|<debug level>` and `netedns0=0` behave as with `GODEBUG` unset).
 //!
 //! - [`conf`]: which resolver Go uses (`conf.go`) and its inputs: `/etc/resolv.conf`
-//! (`dnsconfig_unix.go`), `/etc/nsswitch.conf` (`nss.go`) and the `/etc/hosts` lookup
-//! (`hosts.go`);
+//!   (`dnsconfig_unix.go`), `/etc/nsswitch.conf` (`nss.go`) and the `/etc/hosts` lookup
+//!   (`hosts.go`);
 //! - [`dns`]: the pure-Go DNS client (`dnsclient_unix.go`) with the subset of
-//! `golang.org/x/net/dns/dnsmessage` it uses ([`dnsmsg`]), including `rotate`;
+//!   `golang.org/x/net/dns/dnsmessage` it uses ([`dnsmsg`]), including `rotate`;
 //! - [`addrselect`]: RFC 6724 destination address sorting (`addrselect.go`);
 //! - [`dial`]: `net.Dialer.DialContext` for TCP (`dial.go`, `ipsock.go`): named ports,
-//! address list, primaries and fallbacks, `dialParallel`/`dialSerial`, `socket:` versus
-//! `connect:` errors (separate system calls), `net.OpError` texts;
+//!   address list, primaries and fallbacks, `dialParallel`/`dialSerial`, `socket:` versus
+//!   `connect:` errors (separate system calls), `net.OpError` texts;
 //! - [`ip`]: `net.IP`/`netip.Addr` parsing and formatting; [`errno`]: `syscall.Errno` texts.
 //!
 //! - [`port`]: `LookupPort` (Go's service table and `/etc/services`; libSystem first on
-//! darwin), [`gosort`]: `slices.SortFunc` (SRV records with equal keys keep Go's order).
+//!   darwin), [`gosort`]: `slices.SortFunc` (SRV records with equal keys keep Go's order).
 //!
 //! Nothing here declines to Go. The cgo resolver of a `go build`
 //! without `netgo` (a glibc `getaddrinfo` reproduction behind `System::cgo_resolver`) was
@@ -55,20 +55,20 @@
 //!
 //! - linux: everything above.
 //! - darwin: Go prefers the system resolver (`goosPrefersCgo`), so names go to libSystem's
-//! `getaddrinfo` with Go's hints and Go's mapping of its result (`darwin.rs`: `no such host`
-//! for `EAI_NONAME`/`EAI_NODATA`, `too many open files` for `EAI_SYSTEM` because Go never
-//! reads errno there, `gai_strerror` otherwise); the dialer is the linux one with darwin's
-//! socket setup (`setnonblock`, `IPV6_V6ONLY` errors ignored) and darwin's errno texts.
-//! Named ports go to libSystem's `getaddrinfo` first (`cgoLookupPort`), then Go's table;
-//! SRV/TXT use Go's own DNS client on `/etc/resolv.conf` (`goLookupSRV`, as Go on darwin);
-//! an IPv6 scope id becomes its interface name (`if_indextoname`). Type-checked only
-//! (`cargo clippy --target {x86_64,aarch64}-apple-darwin`); a run on a Mac is still needed.
+//!   `getaddrinfo` with Go's hints and Go's mapping of its result (`darwin.rs`: `no such host`
+//!   for `EAI_NONAME`/`EAI_NODATA`, `too many open files` for `EAI_SYSTEM` because Go never
+//!   reads errno there, `gai_strerror` otherwise); the dialer is the linux one with darwin's
+//!   socket setup (`setnonblock`, `IPV6_V6ONLY` errors ignored) and darwin's errno texts.
+//!   Named ports go to libSystem's `getaddrinfo` first (`cgoLookupPort`), then Go's table;
+//!   SRV/TXT use Go's own DNS client on `/etc/resolv.conf` (`goLookupSRV`, as Go on darwin);
+//!   an IPv6 scope id becomes its interface name (`if_indextoname`). Type-checked only
+//!   (`cargo clippy --target {x86_64,aarch64}-apple-darwin`); a run on a Mac is still needed.
 //! - windows (`windows.rs`): tbls' windows releases are `netgo` builds, so lookups take Go's
-//! own resolver with windows' inputs (the hosts file under `GetSystemDirectory()`, DNS
-//! servers from `GetAdaptersAddresses`, `files,dns`), and the dialer is Go's Winsock one
-//! (`WSASocketW`, `bind` + `ConnectEx` texts `connectex: ...`, UDP `SIO_UDP_CONNRESET` off,
-//! `wsarecv`/`wsasend` in I/O errors) with `FormatMessageW` texts. Type-checked only; the
-//! tests in `windows.rs` still need a run on a windows machine (no CI, amended D11).
+//!   own resolver with windows' inputs (the hosts file under `GetSystemDirectory()`, DNS
+//!   servers from `GetAdaptersAddresses`, `files,dns`), and the dialer is Go's Winsock one
+//!   (`WSASocketW`, `bind` + `ConnectEx` texts `connectex: ...`, UDP `SIO_UDP_CONNRESET` off,
+//!   `wsarecv`/`wsasend` in I/O errors) with `FormatMessageW` texts. Type-checked only; the
+//!   tests in `windows.rs` still need a run on a windows machine (no CI, amended D11).
 //! - [`unix`]: `net.Dial("unix", name)` on all three (abstract names on linux and windows).
 
 // Off Linux parts of the crate (the pure-Go resolver's host lookups) are compiled but

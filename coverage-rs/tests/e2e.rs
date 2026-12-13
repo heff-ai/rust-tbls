@@ -85,7 +85,7 @@ fn coverage_like_the_go_binary() {
     let rec: Value = serde_json::from_str(&text).expect("e2e.json");
     let outputs = rec["outputs"].as_array().expect("outputs");
     let cases = rec["cases"].as_array().expect("cases");
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sandbox");
     std::env::set_current_dir(&root).expect("chdir to the repo root");
     let cwd = std::env::current_dir().expect("cwd");
     let cwd = cwd.to_string_lossy();

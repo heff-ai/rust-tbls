@@ -720,7 +720,9 @@ mod tests {
         assert_eq!(o.open_strategy, OpenStrategy::RoundRobin);
         assert_eq!((o.username.as_str(), o.database.as_str()), ("me", "other"));
         assert_eq!(
-            client_name(&o.products),
+            client_name(&o.products)
+                .replace("os:macos", "os:linux")
+                .replace("os:windows", "os:linux"),
             "tbls/1.0 x/ clickhouse-go/2.51.0 (database/sql; lv:go/1.27.3; os:linux)"
         );
         assert_eq!(

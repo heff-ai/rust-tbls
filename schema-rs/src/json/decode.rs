@@ -7,23 +7,23 @@
 //! (`DefaultOptionsV1`) with v2's error reporting:
 //!
 //! - keys match fields exactly, else case-insensitively (`foldName`: ASCII upper-casing and the
-//! smallest rune of each `unicode.SimpleFold` orbit, so `ſ` folds to `S` and the Kelvin sign
-//! to `K`), unknown keys are ignored;
+//!   smallest rune of each `unicode.SimpleFold` orbit, so `ſ` folds to `S` and the Kelvin sign
+//!   to `K`), unknown keys are ignored;
 //! - a key given twice merges into the earlier value (`MergeWithLegacySemantics`): scalars are
-//! overwritten, structs merged field by field, slices element by element (elements beyond the
-//! new length stay in the backing array and are merged into again by a later, longer
-//! duplicate; an empty array drops them), `Table.UnmarshalJSON` called again appends its
-//! referenced tables, `Dict.UnmarshalJSON` merges keys;
+//!   overwritten, structs merged field by field, slices element by element (elements beyond the
+//!   new length stay in the backing array and are merged into again by a later, longer
+//!   duplicate; an empty array drops them), `Table.UnmarshalJSON` called again appends its
+//!   referenced tables, `Dict.UnmarshalJSON` merges keys;
 //! - `null` leaves strings, bools, ints and structs untouched (also `[]string` elements, which
-//! keep a stale backing value) and makes slices, maps and pointers nil;
+//!   keep a stale backing value) and makes slices, maps and pointers nil;
 //! - type errors do not stop decoding; the first one in document order is reported as
-//! `*UnmarshalTypeError`: the JSON kind ("number <literal>" for an int out of range or not
-//! integral), the root type's name and the JSON pointer of the value ('.'-joined, `~0`/`~1`
-//! escapes kept, "Go struct field " omitted when the last token is an index), and the Go
-//! type (the element type for pointers). `UnmarshalJSON` methods run their own
-//! `json.Unmarshal` into an anonymous struct or map (root name "", paths relative to the
-//! method's value) and their errors are returned verbatim, so `invalid cardinality: x` is
-//! reported where its relation ends.
+//!   `*UnmarshalTypeError`: the JSON kind ("number <literal>" for an int out of range or not
+//!   integral), the root type's name and the JSON pointer of the value ('.'-joined, `~0`/`~1`
+//!   escapes kept, "Go struct field " omitted when the last token is an index), and the Go
+//!   type (the element type for pointers). `UnmarshalJSON` methods run their own
+//!   `json.Unmarshal` into an anonymous struct or map (root name "", paths relative to the
+//!   method's value) and their errors are returned verbatim, so `invalid cardinality: x` is
+//!   reported where its relation ends.
 //!
 //! Reported as [`Error::Unsupported`]: `null` elements in slices of pointers (Go keeps a nil
 //! pointer and panics or prints `null` later).

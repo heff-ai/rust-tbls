@@ -4,17 +4,17 @@
 //! and turns the result into the same addresses and `*net.DNSError` texts:
 //!
 //! - hints: `AI_CANONNAME` (`(AI_CANONNAME | AI_V4PED | AI_ALL) & AI_MASK`),
-//! `SOCK_STREAM`, `AF_UNSPEC` / `AF_INET` / `AF_INET6` for `tcp` / `tcp4` / `tcp6`;
+//!   `SOCK_STREAM`, `AF_UNSPEC` / `AF_INET` / `AF_INET6` for `tcp` / `tcp4` / `tcp6`;
 //! - a name with a NUL byte: `lookup <name>: invalid argument` before the call;
 //! - `EAI_NONAME`, `EAI_NODATA`: `no such host`;
 //! - `EAI_SYSTEM`: Go's `syscall6` only reads `errno` when the call returns -1, which
-//! `getaddrinfo` never does, so Go always substitutes `EMFILE`: `too many open files`;
+//!   `getaddrinfo` never does, so Go always substitutes `EMFILE`: `too many open files`;
 //! - any other code: `gai_strerror(code)` of the same libSystem;
 //! - results: `SOCK_STREAM` entries in `getaddrinfo`'s order (no RFC 6724 sort on this path);
-//! an IPv6 scope id becomes its interface name (`zoneCache.name`: `if_indextoname`, the
-//! decimal index when no interface has it);
+//!   an IPv6 scope id becomes its interface name (`zoneCache.name`: `if_indextoname`, the
+//!   decimal index when no interface has it);
 //! - named ports (`cgoLookupPort`): `getaddrinfo(NULL, service)` with the TCP hints, the
-//! service name lower-cased; `EAI_SERVICE`/`EAI_NONAME`: `unknown port`.
+//!   service name lower-cased; `EAI_SERVICE`/`EAI_NONAME`: `unknown port`.
 //!
 //! Not verifiable without a Mac (README): the call is the one Go makes, but it was only
 //! type-checked here (`cargo check --target {x86_64,aarch64}-apple-darwin`).

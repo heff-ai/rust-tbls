@@ -428,11 +428,10 @@ mod tests {
 
     #[test]
     fn loopback_server_takes_the_form_post() {
-        let (l, redirect) = listen().unwrap_or_else(|e| panic!("{e}"));
-        let port = redirect.rsplit(':').next().unwrap_or_default().to_string();
+        let (l, _redirect) = listen().unwrap_or_else(|e| panic!("{e}"));
+        let addr = l.local_addr().unwrap_or_else(|e| panic!("{e}"));
         let t = std::thread::spawn(move || {
-            let mut s =
-                TcpStream::connect(format!("127.0.0.1:{port}")).unwrap_or_else(|e| panic!("{e}"));
+            let mut s = TcpStream::connect(addr).unwrap_or_else(|e| panic!("{e}"));
             let body = "code=abc&state=st";
             let _ = write!(
                 s,

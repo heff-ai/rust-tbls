@@ -2,15 +2,15 @@
 //! (`tests/fixtures/generator/diffgen_main.go.txt`, records in `tests/fixtures/files.jsonl`):
 //!
 //! - `diffschemas`: every fixture schema against the next one and against itself
-//! modified (renamed, first/last table dropped, comments changed), under four option
-//! variants (also mixed between the two sides); the diff text's SHA-256 and length.
+//!   modified (renamed, first/last table dropped, comments changed), under four option
+//!   variants (also mixed between the two sides); the diff text's SHA-256 and length.
 //! - `diffdocs`: every schema against the documents `Output` wrote for the next schema or
-//! for itself (or no documents at all), with and without extra files in the directory
-//! (`extra.md`, `.md`, `notes.txt`, `README.md.bak`).
+//!   for itself (or no documents at all), with and without extra files in the directory
+//!   (`extra.md`, `.md`, `notes.txt`, `README.md.bak`).
 //! - `output`: the files `Output` writes and the paths it prints, with and without
-//! `force` on an existing directory.
+//!   `force` on an existing directory.
 //! - `outputerr`: the doc path is a file, a nested unclean doc path, `README.md` or a
-//! table page is a directory.
+//!   table page is a directory.
 //!
 //! Absolute paths in Go's error messages are recorded with the working directory as
 //! `[CWD]`.

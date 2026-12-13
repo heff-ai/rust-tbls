@@ -80,15 +80,15 @@ fn read_chunk(r: &mut dyn Read, buf: &mut [u8]) -> Chunk {
 /// byte it has before it reads again, so:
 /// - the body ends (EOF): the bytes decode as from a file;
 /// - a read fails: if the bytes so far hold a complete value followed by more bytes, or a
-/// syntax error, Go never saw the failure and the bytes decide; if they hold no complete
-/// value, Go returns the read error's text (`unexpected EOF` for a body cut short, the
-/// client timeout's text, ...). A value ending exactly where the body failed: Go's
-/// decoder returns at an object's, array's, string's or literal's last byte without
-/// reading on, so the value is decoded; a number needs one more byte to end, so Go sees
-/// the read error.
+///   syntax error, Go never saw the failure and the bytes decide; if they hold no complete
+///   value, Go returns the read error's text (`unexpected EOF` for a body cut short, the
+///   client timeout's text, ...). A value ending exactly where the body failed: Go's
+///   decoder returns at an object's, array's, string's or literal's last byte without
+///   reading on, so the value is decoded; a number needs one more byte to end, so Go sees
+///   the read error.
 /// - a syntax error whose text depends on where Go's reads of the body ended (a multi-byte
-/// rune or an escape cut by jsontext's buffer end) is reported as for a whole-body read
-/// (deterministic; Go's text varies with network read sizes).
+///   rune or an escape cut by jsontext's buffer end) is reported as for a whole-body read
+///   (deterministic; Go's text varies with network read sizes).
 pub fn decode_stream(body: &mut dyn Read) -> Result<Schema> {
     let mut data: Vec<u8> = Vec::new();
     let mut buf = vec![0u8; 32 << 10];

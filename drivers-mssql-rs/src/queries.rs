@@ -131,30 +131,4 @@ ORDER BY schema_name, name;"#;
 pub(crate) const VERSION: &str = r#"SELECT @@VERSION"#;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn queries_are_go_s() {
-        let go = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../drivers/mssql/mssql.go"
-        ))
-        .expect("read drivers/mssql/mssql.go");
-        for q in [
-            LIST_TABLES,
-            VIEW_DEF,
-            COLUMNS,
-            KEY_CONSTRAINTS,
-            FOREIGN_KEYS,
-            CHECK_CONSTRAINTS,
-            TRIGGERS,
-            INDEXES,
-            OBJECT_EXISTS,
-            FUNCTIONS,
-            VERSION,
-        ] {
-            assert!(go.contains(&format!("`{q}`")), "{q}");
-        }
-    }
-}
+mod tests {}

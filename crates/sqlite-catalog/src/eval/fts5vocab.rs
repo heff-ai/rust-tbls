@@ -288,8 +288,8 @@ impl SegIter<'_> {
         let detail = self.detail;
         let (eod, l) = (self.end_of_doclist, self.leaf()?);
         let mut off = self.leaf_off;
-        let n_pos;
-        if detail == DETAIL_NONE {
+
+        let n_pos = if detail == DETAIL_NONE {
             let eod = eod.min(l.sz);
             let mut np = 1;
             if off < eod && byte(&l.p, off) == 0 {
@@ -301,12 +301,12 @@ impl SegIter<'_> {
                     np = 0;
                 }
             }
-            n_pos = np;
+            np
         } else {
             let (sz, k) = varint32(&l.p, off);
             off += k;
-            n_pos = sz >> 1;
-        }
+            sz >> 1
+        };
         self.n_pos = n_pos;
         self.leaf_off = off;
         Ok(())

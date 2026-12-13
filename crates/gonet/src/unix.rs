@@ -2,12 +2,12 @@
 //! released for, with Go's `socket:` / `connect:` texts after `dial unix <name>: `.
 //!
 //! - linux: `socket(AF_UNIX, SOCK_STREAM|SOCK_NONBLOCK|SOCK_CLOEXEC)`; a name longer than
-//! `sun_path` (108), or exactly as long without a leading `@`, is `EINVAL`; a leading `@`
-//! (or NUL) is the abstract namespace; elsewhere a NUL ends the path, as the kernel reads
-//! it (Go passes the bytes unchanged);
+//!   `sun_path` (108), or exactly as long without a leading `@`, is `EINVAL`; a leading `@`
+//!   (or NUL) is the abstract namespace; elsewhere a NUL ends the path, as the kernel reads
+//!   it (Go passes the bytes unchanged);
 //! - darwin: `socket` then close-on-exec (error ignored) and non-blocking mode
-//! (`setnonblock: ...`); a name of 104 bytes or more, or an empty one, is `EINVAL`; `@` is
-//! an ordinary (relative) file name; a NUL ends the path, as the kernel reads it;
+//!   (`setnonblock: ...`); a name of 104 bytes or more, or an empty one, is `EINVAL`; `@` is
+//!   an ordinary (relative) file name; a NUL ends the path, as the kernel reads it;
 //! - windows: `AF_UNIX` through Winsock (`crate::windows`), `@` or NUL for abstract names.
 //!
 //! The connect is non-blocking as in Go (`EINPROGRESS`, `EALREADY`, `EINTR`: wait for
@@ -236,7 +236,13 @@ mod tests {
         drop(l);
         let r = dial(&format!("{}\0x", dir.to_string_lossy()));
         assert!(
-            matches!(&r, Ok(Err(t)) if t == "connect: connection refused"),
+            matches!(
+                &r,
+                Ok(Err(t))
+                    if t == "connect: connection refused"
+                        || (cfg!(target_os = "macos")
+                            && t == "connect: socket operation on non-socket")
+            ),
             "{r:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);

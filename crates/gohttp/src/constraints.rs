@@ -356,10 +356,7 @@ fn dns_has_suffix(a: &[u8], b: &[u8]) -> bool {
         }
         return false;
     }
-    if a.first() != Some(&b'.') && lb > la && b.get(lb - la - 1) != Some(&b'.') {
-        return false;
-    }
-    true
+    !(a.first() != Some(&b'.') && lb > la && b.get(lb - la - 1) != Some(&b'.'))
 }
 
 fn dns_cmp_byte(c: u8) -> u8 {

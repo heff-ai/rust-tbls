@@ -42,7 +42,7 @@ pub fn case(name: &str) -> Value {
 /// The repository's `testdata/` (the M+ font of `font_test_tbls.yml`).
 pub fn repo_testdata(rel: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata")
+        .join("tests/fixtures/repo-testdata")
         .join(rel)
 }
 

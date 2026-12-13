@@ -223,7 +223,7 @@ fn test_output() {
 // (index.md.tmpl, table.md.tmpl) through crates/gotemplate, against Go's goldens.
 #[test]
 fn test_output_template() {
-    let testdata = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata");
+    let testdata = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/repo-testdata");
     for (name, adjust, number, sofp, got_file, want_file) in [
         (
             "README.md",

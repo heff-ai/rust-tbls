@@ -92,11 +92,11 @@ fn parse_timezone(z: &[u8], p: &mut DateTime) -> bool {
     }
     p.tz = 0;
     let c = at(z, i);
-    let sgn: i32;
-    if c == b'-' {
-        sgn = -1;
+
+    let sgn: i32 = if c == b'-' {
+        -1
     } else if c == b'+' {
-        sgn = 1;
+        1
     } else if c == b'Z' || c == b'z' {
         i += 1;
         p.is_local = false;
@@ -107,7 +107,7 @@ fn parse_timezone(z: &[u8], p: &mut DateTime) -> bool {
         return at(z, i) != 0;
     } else {
         return c != 0;
-    }
+    };
     i += 1;
     let mut v = [0i32; 2];
     if get_digits(z.get(i..).unwrap_or_default(), &F_HM_TZ, &mut v) != 2 {

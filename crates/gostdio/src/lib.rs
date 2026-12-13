@@ -2,25 +2,25 @@
 //! buffers its output and writes it later.
 //!
 //! - [`write`] is `(*os.File).Write` on fd 1 or 2: `poll.FD.Write`'s loop (retries `EINTR`,
-//! continues after a partial write, chunks of 1 GiB), `EAGAIN` waits for the descriptor only
-//! when it was non-blocking when the process started (`os.NewFile` makes such a file
-//! pollable; a blocking one returns the error), `os.epipecheck` (`EPIPE` on fd 1 or 2 kills
-//! the process with `SIGPIPE`, whatever the inherited disposition: `sigpipe` →
-//! `dieFromSignal`), and the `*PathError` text (`write /dev/stdout: <errno text>`).
+//!   continues after a partial write, chunks of 1 GiB), `EAGAIN` waits for the descriptor only
+//!   when it was non-blocking when the process started (`os.NewFile` makes such a file
+//!   pollable; a blocking one returns the error), `os.epipecheck` (`EPIPE` on fd 1 or 2 kills
+//!   the process with `SIGPIPE`, whatever the inherited disposition: `sigpipe` →
+//!   `dieFromSignal`), and the `*PathError` text (`write /dev/stdout: <errno text>`).
 //! - [`print`] is `fmt.Fprint` and friends: the error is dropped (EPIPE still kills).
 //! - [`probe`] stands for a write Go makes at this point while the port writes the bytes later
-//! (`tbls doc` prints each path as it writes the file; init-time log lines): when the write
-//! would meet `EPIPE` now (the reader of the pipe is gone), the process dies here, as Go
-//! would, before the side effects that follow. Any other outcome of Go's write is either
-//! ignored by Go or the same when the port writes later.
+//!   (`tbls doc` prints each path as it writes the file; init-time log lines): when the write
+//!   would meet `EPIPE` now (the reader of the pipe is gone), the process dies here, as Go
+//!   would, before the side effects that follow. Any other outcome of Go's write is either
+//!   ignored by Go or the same when the port writes later.
 //! - [`init`] installs what Go's runtime does for the signals writes raise: a `SIGPIPE`
-//! handler that dies when fd 1 or 2 is a broken pipe (a write to them through `std::io`
-//! in a crate that does not use this one) and returns otherwise (`EPIPE` on other
-//! descriptors), and a `SIGXFSZ` handler that does nothing (writes past `RLIMIT_FSIZE` fail
-//! with `EFBIG` instead of killing the process; exec resets it to the default in children,
-//! as Go's handler is).
+//!   handler that dies when fd 1 or 2 is a broken pipe (a write to them through `std::io`
+//!   in a crate that does not use this one) and returns otherwise (`EPIPE` on other
+//!   descriptors), and a `SIGXFSZ` handler that does nothing (writes past `RLIMIT_FSIZE` fail
+//!   with `EFBIG` instead of killing the process; exec resets it to the default in children,
+//!   as Go's handler is).
 //! - [`die_of_signal`] ends the process with a signal (the Go original that a front door ran
-//! died of it).
+//!   died of it).
 //!
 //! On windows the writes go through `std::io` (Go has no SIGPIPE there); not verified on a
 //! windows machine.

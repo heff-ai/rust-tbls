@@ -4,15 +4,15 @@
 //! stapled response).
 //!
 //! - The issuer is the second certificate of the first verified chain (the leaf itself for a
-//! chain of one); the request is `ocsp.CreateRequest(leaf, issuer, nil)` (SHA-1).
+//!   chain of one); the request is `ocsp.CreateRequest(leaf, issuer, nil)` (SHA-1).
 //! - A leaf with the TLS Feature (Must-Staple, value 5) extension needs a staple; a staple is
-//! parsed for the leaf (`ParseResponseForCert`), its delegate responder must carry the OCSP
-//! signing EKU unless it is the issuer (name or key hash), its validity window must hold.
+//!   parsed for the leaf (`ParseResponseForCert`), its delegate responder must carry the OCSP
+//!   signing EKU unless it is the issuer (name or key hash), its validity window must hold.
 //! - Without a staple: the client's cache (`ConcurrentCache`: only responses with a
-//! `nextUpdate` and a known status are kept, the latest `nextUpdate` wins), else, unless
-//! `tlsDisableOCSPEndpointCheck`, a `POST` of the request to the leaf's responder within
-//! 5 s (any failure, non-200 status, unparsable or invalid answer, or `unknown` status: no
-//! verdict). A `revoked` verdict fails: `OCSP verification failed: certificate is revoked`.
+//!   `nextUpdate` and a known status are kept, the latest `nextUpdate` wins), else, unless
+//!   `tlsDisableOCSPEndpointCheck`, a `POST` of the request to the leaf's responder within
+//!   5 s (any failure, non-200 status, unparsable or invalid answer, or `unknown` status: no
+//!   verdict). A `revoked` verdict fails: `OCSP verification failed: certificate is revoked`.
 //!
 //! The responder request is the verification itself (operational, kept). A staple
 //! outside its validity window prints the current time as Go does; several responders that

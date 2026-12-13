@@ -1,15 +1,15 @@
 //! TLS key-exchange parity with Go 1.27.3's `crypto/tls` client (probe `probes/kxprobe.go.txt`).
 //!
 //! - `client_hello_groups_match_go` (offline): the ClientHello's supported_groups and key_share
-//! entries (group and length) equal Go's (`fixtures/kx_hello.json`, `kxprobe hello 0` and
-//! `kxprobe hello 303`). Cipher suites and signature algorithms are printed, not compared: Go
-//! also offers the ECDHE CBC suites and ML-DSA, which rustls has no implementation of.
+//!   entries (group and length) equal Go's (`fixtures/kx_hello.json`, `kxprobe hello 0` and
+//!   `kxprobe hello 303`). Cipher suites and signature algorithms are printed, not compared: Go
+//!   also offers the ECDHE CBC suites and ML-DSA, which rustls has no implementation of.
 //! - `client_hello_ignores_godebug` (offline): under `GODEBUG` values (`tlsmlkem=0`,
-//! `tlssecpmlkem=0`, ...) the ClientHello stays Go's with `GODEBUG` unset (D6).
+//!   `tlssecpmlkem=0`, ...) the ClientHello stays Go's with `GODEBUG` unset (D6).
 //! - `handshakes_match_go` (live, ignored): against Go servers restricted to one key exchange
-//! each (`kxprobe serve <certs>`, ports in `GOHTTP_KX_PORTS`), the negotiated group and
-//! version equal what Go's client got (`fixtures/kx_handshake.json`, `kxprobe client`);
-//! server alerts Go gets because of its offer decline here.
+//!   each (`kxprobe serve <certs>`, ports in `GOHTTP_KX_PORTS`), the negotiated group and
+//!   version equal what Go's client got (`fixtures/kx_handshake.json`, `kxprobe client`);
+//!   server alerts Go gets because of its offer decline here.
 
 #![allow(
     clippy::unwrap_used,

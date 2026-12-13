@@ -1009,11 +1009,10 @@ impl Time {
     }
 
     pub fn append_binary(&self, mut b: Vec<u8>) -> Result<Vec<u8>, String> {
-        let offset_min: i16;
         let mut offset_sec: i8 = 0;
         let mut version = 1u8;
-        if is_utc(&self.location()) {
-            offset_min = -1;
+        let offset_min: i16 = if is_utc(&self.location()) {
+            -1
         } else {
             let (_, mut offset) = self.zone();
             if offset % 60 != 0 {
@@ -1024,8 +1023,8 @@ impl Time {
             if !(-32768..=32767).contains(&offset) || offset == -1 {
                 return Err("Time.MarshalBinary: unexpected zone offset".into());
             }
-            offset_min = offset as i16;
-        }
+            offset as i16
+        };
         let sec = self.sec();
         let nsec = self.nsec() as i32;
         b.push(version);
@@ -3570,7 +3569,7 @@ mod tests {
     /// Go passes the bytes of `ZONEINFO` and of the zone name to the system call: a zone
     /// file under a directory whose name is not UTF-8, itself named with bytes that are not
     /// UTF-8, loads; the location's name is those bytes.
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn non_utf8_zoneinfo_and_name() {
         use std::os::unix::ffi::OsStrExt;
