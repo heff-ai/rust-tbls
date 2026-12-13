@@ -22,7 +22,7 @@ const SECONDARY_OK: i32 = 4;
 /// `wiremessage.NextRequestID` (process-wide).
 static REQUEST_ID: AtomicI32 = AtomicI32::new(0);
 
-fn next_request_id() -> i32 {
+pub fn next_request_id() -> i32 {
     REQUEST_ID.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
 }
 
@@ -280,8 +280,8 @@ pub fn dial(
         if cfg.server_name.is_empty() {
             cfg.server_name = tls_server_name(addr);
         }
-        let conn = gohttp::tls::client_detailed(unix, &cfg, deadline)
-            .map_err(|h| from_gohttp(h.error))?;
+        let conn =
+            gohttp::tls::client_detailed(unix, &cfg, deadline).map_err(|h| from_gohttp(h.error))?;
         if !cfg.insecure_skip_verify {
             verify_ocsp(tls, &conn.verified_chains(), &conn.ocsp_response())?;
         }
@@ -410,8 +410,9 @@ pub fn hello_command(
     Ok(d)
 }
 
-/// `nextConnectionID` (process-wide, monitors' and pools' connections alike).
-static CONNECTION_ID: AtomicU64 = AtomicU64::new(0);
+/// `nextConnectionID` (process-wide, monitors' and pools' connections alike; Go's
+/// `globalConnectionID` starts at 1 and is incremented before use, so the first id is 2).
+static CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
 
 /// `defaultMaxMessageSize`: the reply size limit before a hello set `maxMessageSizeBytes`.
 const DEFAULT_MAX_MESSAGE_SIZE: u32 = 48_000_000;
@@ -434,6 +435,15 @@ pub struct Conn {
     pub network_error: bool,
     /// The socket's ends from the dial (`net.OpError` texts).
     ends: Option<(String, String)>,
+    /// The request id the next `OP_MSG` takes (the operation's, drawn before its server
+    /// selection as `Operation.Execute` does); `None`: a new one.
+    pub next_request_id: Option<i32>,
+    /// The request id of the last `OP_MSG` sent.
+    pub last_request_id: i32,
+    /// The handshake reply's `connectionId` (`serverConnectionId` in log messages).
+    pub server_conn_id: Option<i64>,
+    /// The pool's `driverConnectionId` (application connections).
+    pub driver_conn_id: u64,
 }
 
 /// How a read of `n` wanted bytes ended (`io.ReadFull`).
@@ -460,6 +470,10 @@ impl Conn {
             max_message_size: 0,
             context_deadline: false,
             network_error: false,
+            next_request_id: None,
+            last_request_id: 0,
+            server_conn_id: None,
+            driver_conn_id: 0,
         }
     }
 
@@ -490,7 +504,10 @@ impl Conn {
     }
 
     fn write_all(&mut self, msg: &[u8]) -> Result<()> {
-        let r = self.stream.write_all(msg).and_then(|()| self.stream.flush());
+        let r = self
+            .stream
+            .write_all(msg)
+            .and_then(|()| self.stream.flush());
         if let Err(e) = r {
             let t = self.transform("write", &e);
             return Err(self.conn_error("unable to write wire message to network", &t));
@@ -503,7 +520,13 @@ impl Conn {
         let mut n = 0;
         while n < buf.len() {
             match self.stream.read(&mut buf[n..]) {
-                Ok(0) => return Err(if n == 0 { Short::Eof } else { Short::Unexpected }),
+                Ok(0) => {
+                    return Err(if n == 0 {
+                        Short::Eof
+                    } else {
+                        Short::Unexpected
+                    });
+                }
                 Ok(k) => n += k,
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(Short::Io(e)),
@@ -613,7 +636,8 @@ impl Conn {
     /// One `OP_MSG` command (the document is sent as built), its reply.
     pub fn msg_command(&mut self, cmd: &Document) -> Result<Document> {
         let body = encode_document(cmd)?;
-        let request_id = next_request_id();
+        let request_id = self.next_request_id.take().unwrap_or_else(next_request_id);
+        self.last_request_id = request_id;
         let len = 16 + 4 + 1 + body.len();
         let len32 = len_i32(len)?;
         let mut msg = Vec::with_capacity(len);
@@ -653,7 +677,9 @@ impl Conn {
 /// A message length as the wire's int32. A command over 2 GiB cannot be built: Go's
 /// `bsoncore` document builder fails first with the same text.
 fn len_i32(n: usize) -> Result<i32> {
-    i32::try_from(n).map_err(|_| Error::Go("document size (2147483648) is larger than the maximum size (2147483647)".into()))
+    i32::try_from(n).map_err(|_| {
+        Error::Go("document size (2147483648) is larger than the maximum size (2147483647)".into())
+    })
 }
 
 /// `wiremessage.OpCode.String()`.
@@ -819,6 +845,8 @@ pub fn topology_version_of(v: &Bson) -> Option<TopologyVersion> {
 /// `ok` check of mongo-go-driver's `ExtractErrorFromServerResponse` (the plain command
 /// errors): every element is visited in order, a later `errmsg` / `codeName` / `code`
 /// (Int32 only) of the right type overrides an earlier one, `errorLabels` arrays add up.
+// The server error is returned whole (its reply, labels and texts), as Go's driver.Error is.
+#[allow(clippy::result_large_err)]
 pub fn check_ok(reply: Document) -> CmdResult {
     let (mut ok, mut code, mut code_name, mut message) = (false, 0, String::new(), String::new());
     let mut labels = Vec::new();

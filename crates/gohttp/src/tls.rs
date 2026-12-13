@@ -19,13 +19,22 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::sign::CertifiedKey;
 use rustls::{DigitallySignedStruct, SignatureScheme};
 
+use crate::goasn1;
 use crate::x509::{self, CertPool, PublicKeyAlgorithm, VerifyOptions};
-use crate::{Error, Result, pem, unsupported};
+use crate::{Error, Result, pem};
+
+// TLS 1.0/1.1 and TLS 1.2 CBC (configurations permitting TLS 1.0/1.1): tlskit, .
+mod legacy;
+pub use legacy::Conn;
 
 pub const VERSION_TLS10: u16 = 0x0301;
 pub const VERSION_TLS11: u16 = 0x0302;
 pub const VERSION_TLS12: u16 = 0x0303;
 pub const VERSION_TLS13: u16 = 0x0304;
+
+// Client certificates whose key is held elsewhere (a `crypto.Signer` callback).
+mod remote;
+pub use remote::{SignFn, SignHash, SignerOpts};
 
 /// A `tls.Certificate`: a chain (leaf first) and its private key.
 #[derive(Debug)]
@@ -35,6 +44,9 @@ pub struct Certificate {
     key: PrivateKeyDer<'static>,
     /// The parsed leaf.
     pub leaf: x509::Certificate,
+    /// A remote key (`PrivateKey` is a `crypto.Signer` that is not a local key): `key` is
+    /// then unused.
+    remote: Option<remote::Remote>,
 }
 
 impl Clone for Certificate {
@@ -43,6 +55,36 @@ impl Clone for Certificate {
             certificate: self.certificate.clone(),
             key: self.key.clone_key(),
             leaf: self.leaf.clone(),
+            remote: self.remote.clone(),
+        }
+    }
+}
+
+impl Certificate {
+    /// A `tls.Certificate{Certificate: chain, PrivateKey: signer}` whose `Sign(rand, digest,
+    /// opts)` is `sign` (the public key, as crypto/tls reads it from `Public()`, is the
+    /// leaf's).
+    pub fn with_signer(chain: Vec<Vec<u8>>, sign: Arc<SignFn>) -> Result<Certificate> {
+        let leaf = remote::parse_leaf(&chain)?;
+        let remote = remote::Remote::new(&leaf, sign);
+        Ok(Certificate {
+            certificate: chain,
+            key: PrivateKeyDer::Pkcs8(Vec::new().into()),
+            leaf,
+            remote: Some(remote),
+        })
+    }
+
+    /// The signing key rustls (and the legacy path, `conn` = `None`) uses; `conn` gives a
+    /// remote key the negotiated version and keeps its signer's Go error.
+    fn signing_key(
+        &self,
+        provider: &rustls::crypto::CryptoProvider,
+        conn: Option<Arc<GoVerifier>>,
+    ) -> std::result::Result<Arc<dyn rustls::sign::SigningKey>, rustls::Error> {
+        match &self.remote {
+            Some(r) => Ok(Arc::new(r.key(conn))),
+            None => provider.key_provider.load_private_key(self.key.clone_key()),
         }
     }
 }
@@ -216,6 +258,11 @@ fn addr_text(a: &SocketAddr) -> String {
 
 /// Go's `net.OpError` text for a failed read/write on `sock` (`read tcp L->R: ...`).
 pub(crate) fn net_op_error<S: Socket + ?Sized>(sock: &S, op: &str, e: &io::Error) -> Error {
+    // A socket that already returns Go's error (a `net.Conn` wrapper such as go-mssqldb's
+    // TDS framing, or a TLS connection under another): crypto/tls returns it unchanged.
+    if let Some(g) = e.get_ref().and_then(|x| x.downcast_ref::<GoIoError>()) {
+        return g.0.clone();
+    }
     // Go keeps both addresses from the dial; a socket that reports none prints the bare
     // operation (`OpError` without Source and Addr).
     let prefix = match sock.addrs() {
@@ -301,7 +348,11 @@ pub fn x509_key_pair(cert_pem: &[u8], key_pem: &[u8]) -> Result<Certificate> {
         }
         (PublicKeyAlgorithm::Ecdsa, KeyKind::Ec { curve, public }) => {
             let Some(public) = public else {
-                return Err(Error::Go("tls: failed to parse private key".into()));
+                // An invalid scalar: Go's parsers all reject the key.
+                return Err(Error::Go(format!(
+                    "tls: failed to parse private key: {}",
+                    pkcs8_error(&key_block.bytes)
+                )));
             };
             leaf.spki_alg.ends_with(curve) && &leaf.public_key == public
         }
@@ -322,6 +373,7 @@ pub fn x509_key_pair(cert_pem: &[u8], key_pem: &[u8]) -> Result<Certificate> {
         certificate: chain,
         key,
         leaf,
+        remote: None,
     })
 }
 
@@ -478,8 +530,9 @@ fn ec_public_from_private(curve_tlv: &[u8], private: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn parse_pkcs8(der: &[u8]) -> Option<KeyKind> {
-    let (t, seq, rest) = der_next(der)?;
-    if t != 0x30 || !rest.is_empty() {
+    // Data after the structure is ignored, as x509.ParsePKCS8PrivateKey does.
+    let (t, seq, _) = der_next(der)?;
+    if t != 0x30 {
         return None;
     }
     let (_, _ver, r) = der_next(seq)?;
@@ -515,11 +568,14 @@ fn parse_pkcs8(der: &[u8]) -> Option<KeyKind> {
     None
 }
 
-/// Go's `parsePrivateKey` (PKCS#8, then PKCS#1, then SEC 1); a key it cannot read declines.
+/// Go's `parsePrivateKey` (PKCS#8, then PKCS#1, then SEC 1); when none reads the key,
+/// Go's `tls: failed to parse private key: <PKCS#8 error>`.
 fn parse_private_key(der: &[u8]) -> Result<(PrivateKeyDer<'static>, KeyKind)> {
-    let decline = || Error::Go("tls: failed to parse private key".into());
     if let Some(k) = parse_pkcs8(der) {
-        return Ok((PrivateKeyDer::Pkcs8(der.to_vec().into()), k));
+        // x509.ParsePKCS8PrivateKey ignores data after the structure.
+        let end = goasn1::unmarshal(der, goasn1::PKCS8).unwrap_or(der.len());
+        let key = der.get(..end).unwrap_or(der);
+        return Ok((PrivateKeyDer::Pkcs8(key.to_vec().into()), k));
     }
     if let Some(k) = parse_pkcs1(der) {
         return Ok((PrivateKeyDer::Pkcs1(der.to_vec().into()), k));
@@ -527,7 +583,67 @@ fn parse_private_key(der: &[u8]) -> Result<(PrivateKeyDer<'static>, KeyKind)> {
     if let Some(k) = parse_ec(der, None) {
         return Ok((PrivateKeyDer::Sec1(der.to_vec().into()), k));
     }
-    Err(decline())
+    Err(Error::Go(format!(
+        "tls: failed to parse private key: {}",
+        pkcs8_error(der)
+    )))
+}
+
+/// The error `x509.ParsePKCS8PrivateKey` returns for DER no key parser accepted
+/// (`pkcs8Err` in Go's `parsePrivateKey`).
+fn pkcs8_error(der: &[u8]) -> String {
+    let Err(e) = goasn1::unmarshal(der, goasn1::PKCS8) else {
+        // The PKCS#8 structure decodes; the embedded key or its algorithm does not.
+        let alg = der_next(der)
+            .and_then(|(_, seq, _)| der_next(seq))
+            .and_then(|(_, _, r)| der_next(r))
+            .and_then(|(_, alg, _)| der_next(alg))
+            .map(|(_, oid, _)| oid);
+        return match alg {
+            Some(OID_RSA) => "x509: failed to parse RSA private key embedded in PKCS#8".into(),
+            Some(OID_EC) => "x509: failed to parse EC private key embedded in PKCS#8".into(),
+            Some(OID_ED25519) => "x509: invalid Ed25519 private key".into(),
+            Some(oid) => format!(
+                "x509: PKCS#8 wrapping contained private key with unknown algorithm: {}",
+                oid_dotted(oid)
+            ),
+            None => "x509: failed to parse private key".into(),
+        };
+    };
+    if goasn1::unmarshal(der, goasn1::EC_PRIVATE_KEY).is_ok() {
+        return "x509: failed to parse private key (use ParseECPrivateKey instead for this key format)".into();
+    }
+    if goasn1::unmarshal(der, goasn1::PKCS1_PRIVATE_KEY).is_ok() {
+        return "x509: failed to parse private key (use ParsePKCS1PrivateKey instead for this key format)".into();
+    }
+    e
+}
+
+/// `asn1.ObjectIdentifier.String` of OID content bytes.
+fn oid_dotted(b: &[u8]) -> String {
+    let mut arcs: Vec<u64> = Vec::new();
+    let mut v: u64 = 0;
+    for &c in b {
+        v = (v << 7) | u64::from(c & 0x7f);
+        if c & 0x80 == 0 {
+            if arcs.is_empty() {
+                let (a, r) = if v < 80 {
+                    (v / 40, v % 40)
+                } else {
+                    (2, v - 80)
+                };
+                arcs.push(a);
+                arcs.push(r);
+            } else {
+                arcs.push(v);
+            }
+            v = 0;
+        }
+    }
+    arcs.iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(".")
 }
 
 /// Go's verification, run by rustls during the handshake; its outcome is kept for the
@@ -538,6 +654,8 @@ struct GoVerifier {
     outcome: Mutex<Option<Error>>,
     /// `ConnectionState().VerifiedChains` (DER) and `OCSPResponse`, from the handshake.
     state: Mutex<HandshakeState>,
+    /// The server signed a TLS 1.2 ServerKeyExchange (the version, for remote client keys).
+    tls12: std::sync::atomic::AtomicBool,
 }
 
 /// DER chains (leaf first) and the stapled OCSP response.
@@ -633,6 +751,8 @@ impl ServerCertVerifier for GoVerifier {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        self.tls12
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         rustls::crypto::verify_tls12_signature(
             message,
             cert,
@@ -874,18 +994,17 @@ fn build_rustls(
         versions.push(&rustls::version::TLS12);
     }
     if versions.is_empty() || max < VERSION_TLS12 {
-        // NEEDS USER APPROVAL: Go connects with TLS 1.0/1.1 when MaxVersion
-        // is below TLS 1.2 (and with MinVersion below 1.2 to a server that only speaks
-        // them); the pure-Rust TLS stack has no TLS 1.0/1.1 or CBC suites. Kept as the one
-        // remaining decline until the user decides (README).
-        return Err(unsupported(
-            "TLS 1.0/1.1 (MaxVersion below TLS 1.2): not in the pure-Rust TLS stack; awaiting the user's decision",
+        // Configurations permitting TLS 1.0/1.1 take the legacy path (`legacy::wanted`)
+        // before this, except in FIPS 140-3 mode, where Go offers only TLS 1.2 and 1.3.
+        return Err(Error::Go(
+            "tls: no supported versions satisfy MinVersion and MaxVersion".into(),
         ));
     }
     let verifier = Arc::new(GoVerifier {
         cfg: cfg.clone(),
         outcome: Mutex::new(None),
         state: Mutex::new((Vec::new(), Vec::new())),
+        tls12: std::sync::atomic::AtomicBool::new(false),
     });
     // Go lists only the suites of the versions it offers (a TLS 1.2-only hello has no
     // TLS 1.3 suites).
@@ -901,9 +1020,8 @@ fn build_rustls(
         .with_custom_certificate_verifier(verifier.clone());
     let mut certs = Vec::new();
     for c in &cfg.certificates {
-        let key = provider
-            .key_provider
-            .load_private_key(c.key.clone_key())
+        let key = c
+            .signing_key(&provider, Some(verifier.clone()))
             .map_err(|e| Error::Go(format!("tls: failed to load client key: {e}")))?;
         let chain = c
             .certificate
@@ -1040,8 +1158,8 @@ impl<S: Socket> Records<S> {
     }
 }
 
-/// A TLS client connection (`*tls.Conn`).
-pub struct Conn<S: Socket> {
+/// A TLS client connection on rustls (every configuration that does not permit TLS 1.0/1.1).
+struct RustlsConn<S: Socket> {
     rec: Records<S>,
     tls: rustls::ClientConnection,
     verifier: Arc<GoVerifier>,
@@ -1050,7 +1168,7 @@ pub struct Conn<S: Socket> {
     eof: bool,
 }
 
-impl<S: Socket> std::fmt::Debug for Conn<S> {
+impl<S: Socket> std::fmt::Debug for RustlsConn<S> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("tls::Conn").finish_non_exhaustive()
     }
@@ -1105,7 +1223,7 @@ fn alert_text(a: u8) -> String {
     format!("tls: {t}")
 }
 
-impl<S: Socket> Conn<S> {
+impl<S: Socket> RustlsConn<S> {
     fn map_tls_error(&self, e: rustls::Error) -> Error {
         if let Some(v) = self.verifier.take() {
             return v;
@@ -1241,7 +1359,7 @@ impl<S: Socket> Conn<S> {
     }
 }
 
-impl<S: Socket> Read for Conn<S> {
+impl<S: Socket> Read for RustlsConn<S> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if buf.is_empty() {
             return Ok(0);
@@ -1283,7 +1401,7 @@ impl<S: Socket> Read for Conn<S> {
     }
 }
 
-impl<S: Socket> Write for Conn<S> {
+impl<S: Socket> Write for RustlsConn<S> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let n = self.tls.writer().write(buf)?;
         self.write_out().map_err(io_err)?;
@@ -1311,10 +1429,13 @@ pub fn client_detailed<S: Socket>(
         error,
         record_header: None,
     };
+    if legacy::wanted(cfg) {
+        return legacy::client_detailed(conn, cfg, deadline);
+    }
     let (rc, verifier, name) = build_rustls(cfg).map_err(he)?;
     let tls = rustls::ClientConnection::new(Arc::new(rc), name)
         .map_err(|e| he(Error::Go(format!("tls: {e}"))))?;
-    let mut c = Conn {
+    let mut c = RustlsConn {
         rec: Records {
             sock: conn,
             buf: Vec::new(),
@@ -1338,7 +1459,7 @@ pub fn client_detailed<S: Socket>(
         let _ = c.rec.sock.set_write_timeout(None);
     }
     match r {
-        Ok(()) => Ok(c),
+        Ok(()) => Ok(Conn::from_rustls(c)),
         Err(mut h) => {
             if let Some(d) = deadline
                 && Instant::now() >= d
@@ -1373,6 +1494,7 @@ pub fn dial(
 }
 
 #[cfg(test)]
+#[allow(clippy::panic)]
 mod key_tests {
     /// `ParseECPrivateKey` without the optional public key: derived from the scalar.
     #[test]
@@ -1384,5 +1506,30 @@ mod key_tests {
         let p224 = [0x06, 0x05, 0x2b, 0x81, 0x04, 0x00, 0x21];
         let pk = super::ec_public_from_private(&p224, &[1u8; 28]).unwrap_or_default();
         assert_eq!(pk.len(), 57);
+    }
+
+    #[test]
+    fn pkcs8_error_texts_and_trailing_data() {
+        // A SEC 1 shaped structure no parser accepts: Go's hint text.
+        assert_eq!(
+            super::pkcs8_error(&[0x30, 0x06, 0x02, 0x01, 0x01, 0x04, 0x01, 0x00]),
+            "x509: failed to parse private key (use ParseECPrivateKey instead for this key format)"
+        );
+        let unknown = [
+            0x30, 0x0a, 0x02, 0x01, 0x00, 0x30, 0x03, 0x06, 0x01, 0x2a, 0x04, 0x00,
+        ];
+        assert_eq!(
+            super::pkcs8_error(&unknown),
+            "x509: PKCS#8 wrapping contained private key with unknown algorithm: 1.2"
+        );
+        // x509.ParsePKCS8PrivateKey ignores data after the structure.
+        let mut ed = vec![
+            0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22,
+            0x04, 0x20,
+        ];
+        ed.extend_from_slice(&[7u8; 32]);
+        ed.extend_from_slice(&[0, 0]);
+        let (der, _) = super::parse_private_key(&ed).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(der.secret_der().len(), 48);
     }
 }

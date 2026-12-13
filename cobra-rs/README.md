@@ -90,7 +90,9 @@ The declines (28 families x 8 sequences, plus an argument holding U+10FFFF): `__
 `--exclude`/`--label`, `doc --base-url`, `coverage --format`, `diff` with such a DSN or doc
 path, `out -t config` with such a DSN or doc path. Normalized as accepted elsewhere: Go's
 `go-graphviz` wazero cache in `TMPDIR` and xlsx containers/relationship ids
-; the ER format is Mermaid (SVG differences are 's).
+; the ER format is Mermaid (SVG differences are 's). The workbook copy
+Go leaks into `TMPDIR` (`tbls.xlsx<random>`) is not compared: the port removes it at once
+(privacy deviation, harness updated by , 2026-12-13).
 
 ### Adversarial re-check (`tests/probes/argv_bytes_adv.py`, 2026-12-11)
 

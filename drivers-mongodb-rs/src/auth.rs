@@ -19,10 +19,6 @@ use crate::wire::{CmdResult, CommandError};
 /// added by the caller).
 pub type Send<'a> = dyn FnMut(&str, Document) -> Result<CmdResult> + 'a;
 
-fn unsupported(msg: impl Into<String>) -> Error {
-    Error::Unsupported(msg.into())
-}
-
 use crate::client::random_bytes;
 
 /// `newError(err, mech)`: `unable to authenticate using mechanism "M": <err>`.
@@ -58,7 +54,8 @@ enum Sasl {
     Scram(Scram),
     Plain,
     Aws(Box<AwsConversation>),
-    Oidc(String),
+    /// The access token's bytes (Go's `string(body)` keeps any bytes).
+    Oidc(Vec<u8>),
 }
 
 impl Sasl {
@@ -82,9 +79,9 @@ impl Sasl {
                 Ok(p)
             }
             Sasl::Aws(a) => a.first(),
-            Sasl::Oidc(token) => encode_document(
-                &Document::new().with("jwt", crate::bson::go_str(token)),
-            ),
+            Sasl::Oidc(token) => {
+                encode_document(&Document::new().with("jwt", Bson::String(token.clone())))
+            }
         }
     }
 
@@ -390,12 +387,15 @@ fn oidc(send: &mut Send<'_>, cred: &Credential) -> Result<()> {
                     cred.username
                 )
             };
-            let body = idp_get(
+            let (body, read_err) = idp_get(
                 &uri,
                 &[("Metadata", "true"), ("Accept", "application/json")],
                 "Azure",
+                true,
             )?;
-            azure_token(&body)?
+            azure_token(&body, read_err)
+                .map_err(|e| prefixed("failed parsing result from Azure Identity Provider", e))?
+                .into_bytes()
         }
         "gcp" => {
             let Some(r) = resource else {
@@ -408,9 +408,15 @@ fn oidc(send: &mut Send<'_>, cred: &Credential) -> Result<()> {
                 "http://metadata/computeMetadata/v1/instance/service-accounts/default/identity?audience={}",
                 gohttp::url::query_escape(r)
             );
-            let body = idp_get(&uri, &[("Metadata-Flavor", "Google")], "GCP")?;
-            String::from_utf8(body)
-                .map_err(|_| unsupported("a GCP identity token that is not UTF-8"))?
+            let (body, read_err) = idp_get(&uri, &[("Metadata-Flavor", "Google")], "GCP", false)?;
+            if let Some(e) = read_err {
+                return Err(prefixed(
+                    "failed parsing reading response from GCP Identity Provider",
+                    e,
+                ));
+            }
+            // AccessToken: string(accessToken), whatever its bytes.
+            body
         }
         other => {
             return Err(Error::Go(format!(
@@ -428,8 +434,14 @@ fn oidc(send: &mut Send<'_>, cred: &Credential) -> Result<()> {
     )
 }
 
-/// The Azure / GCP identity provider request (`httputil.DefaultHTTPClient`).
-fn idp_get(uri: &str, headers: &[(&str, &str)], who: &str) -> Result<Vec<u8>> {
+/// The Azure / GCP identity provider request (`httputil.DefaultHTTPClient`): the body bytes
+/// read and, when a read failed, its error (Go's reader returns both).
+fn idp_get(
+    uri: &str,
+    headers: &[(&str, &str)],
+    who: &str,
+    json: bool,
+) -> Result<(Vec<u8>, Option<Error>)> {
     let g = crate::options::from_gohttp;
     let mut req = gohttp::http::Request::new("GET", uri, None).map_err(|e| {
         prefixed(
@@ -454,38 +466,117 @@ fn idp_get(uri: &str, headers: &[(&str, &str)], who: &str) -> Result<Vec<u8>> {
             resp.status_code
         )));
     }
-    resp.body.read_all().map_err(|e| match g(e) {
-        Error::Go(_) => unsupported("an identity provider body read error"),
-        u => u,
-    })
+    Ok(read_body(&mut resp, json))
 }
 
-/// `json.Decode` into `{AccessToken string "access_token"; ExpiresOn int64 "expires_on,string"}`.
-fn azure_token(body: &[u8]) -> Result<String> {
-    let bad =
-        || unsupported("an Azure identity reply whose JSON decoding Go may judge differently");
-    let v: serde_json::Value = serde_json::from_slice(body).map_err(|_| bad())?;
-    let obj = v.as_object().ok_or_else(bad)?;
-    if obj
-        .keys()
-        .any(|k| k != "access_token" && k.eq_ignore_ascii_case("access_token"))
-        || obj
-            .keys()
-            .any(|k| k != "expires_on" && k.eq_ignore_ascii_case("expires_on"))
-    {
-        return Err(bad());
-    }
-    if let Some(e) = obj.get("expires_on") {
-        match e {
-            serde_json::Value::String(s) if s.parse::<i64>().is_ok() => {}
-            serde_json::Value::Null => {}
-            _ => return Err(bad()),
+/// Read a response body to its end: the bytes read before an error, and the error. With
+/// `json`, as `json.NewDecoder(body).Decode` reads: once the first JSON value is complete (or
+/// malformed) reading stops unless the rest of the body is due at once (Go's last read of a
+/// body whose length is reached returns its EOF too, which frees the connection); a body that
+/// promises more bytes than it sent is not waited for.
+pub(crate) fn read_body(resp: &mut gohttp::http::Response, json: bool) -> (Vec<u8>, Option<Error>) {
+    use std::io::Read;
+    let mut out = Vec::new();
+    let mut buf = [0u8; 8192];
+    let mut done = false;
+    loop {
+        match resp.body.read(&mut buf) {
+            Ok(0) => return (out, None),
+            Ok(n) => {
+                out.extend_from_slice(buf.get(..n).unwrap_or_default());
+                if json && !done {
+                    match gcpauth::gojson::decoder_first_value(&out) {
+                        Err(t) if t == "unexpected EOF" || t == "EOF" => {}
+                        _ => {
+                            done = true;
+                            let short = resp.content_length >= 0
+                                && !resp.uncompressed
+                                && i64::try_from(out.len()).unwrap_or(i64::MAX)
+                                    < resp.content_length;
+                            if short {
+                                return (out, None);
+                            }
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                if done {
+                    return (out, None);
+                }
+                return (
+                    out,
+                    Some(crate::options::from_gohttp(gohttp::tls::go_error_of(&e))),
+                );
+            }
         }
     }
-    match obj.get("access_token") {
-        None | Some(serde_json::Value::Null) => Ok(String::new()),
-        Some(serde_json::Value::String(s)) => Ok(s.clone()),
-        Some(_) => Err(bad()),
+}
+
+static AZURE_REPLY: gcpauth::gojson::StructDef = gcpauth::gojson::StructDef {
+    name: "",
+    type_string: "struct { AccessToken string \"json:\\\"access_token\\\"\"; ExpiresOn int64 \"json:\\\"expires_on,string\\\"\" }",
+    fields: &[
+        gcpauth::gojson::FieldDef {
+            name: "access_token",
+            ty: gcpauth::gojson::Ty::Str,
+            embedded_in: None,
+        },
+        gcpauth::gojson::FieldDef {
+            name: "expires_on",
+            ty: gcpauth::gojson::Ty::Raw,
+            embedded_in: None,
+        },
+    ],
+};
+
+/// `json.NewDecoder(resp.Body).Decode(&v)` into `{AccessToken string "access_token";
+/// ExpiresOn int64 "expires_on,string"}` (Go 1.27): the access token, or Go's error. A read
+/// error surfaces only when the decoder needs bytes past the ones read before it.
+fn azure_token(body: &[u8], read_err: Option<Error>) -> Result<String> {
+    use gcpauth::gojson::{DecodeError, Kind};
+    let rec = match gcpauth::gojson::decoder_decode_struct(body, &AZURE_REPLY) {
+        Ok(r) => r,
+        Err(DecodeError::Go(t) | DecodeError::Unsupported(t)) => {
+            if (t == "unexpected EOF" || t == "EOF")
+                && let Some(e) = read_err
+            {
+                return Err(e);
+            }
+            return Err(Error::Go(t));
+        }
+    };
+    // `,string` on an int64: a JSON string holding what strconv.ParseInt(s, 10, 64) reads
+    // (or "null"); anything else is a type error naming the value.
+    let field = |what: &str| {
+        Error::Go(format!(
+            "json: cannot unmarshal {what} into Go struct field .expires_on of type int64"
+        ))
+    };
+    if let Some(raw) = rec.raw("expires_on") {
+        match gcpauth::gojson::parse_valid(&raw).kind {
+            Kind::Null => {}
+            Kind::String(s) => {
+                if s != "null" && s.parse::<i64>().is_err() {
+                    return Err(field(&format!("number {s}")));
+                }
+            }
+            k => return Err(field(kind_name(&k))),
+        }
+    }
+    Ok(rec.str("access_token"))
+}
+
+/// The JSON kind encoding/json names in a type error.
+fn kind_name(k: &gcpauth::gojson::Kind) -> &'static str {
+    use gcpauth::gojson::Kind;
+    match k {
+        Kind::Null => "null",
+        Kind::Bool(_) => "bool",
+        Kind::Number(_) => "number",
+        Kind::String(_) => "string",
+        Kind::Array(_) => "array",
+        Kind::Object(_) => "object",
     }
 }
 
@@ -559,19 +650,52 @@ impl AwsConversation {
     }
 
     fn final_msg(&mut self, s1: &[u8]) -> Result<Vec<u8>> {
-        let sm = decode_document(s1)
-            .map_err(|_| unsupported("an AWS server message Go fails to unmarshal"))?;
-        let (subtype, server_nonce) = match sm.get_last("s") {
-            Some(Bson::Binary(t, d)) => (*t, d.clone()),
-            None => (0, Vec::new()),
-            Some(_) => return Err(unsupported("an AWS server nonce Go fails to unmarshal")),
-        };
-        let host = match sm.get_last("h") {
-            Some(Bson::String(h)) => String::from_utf8(h.clone())
-                .map_err(|_| unsupported("an STS host that is not UTF-8"))?,
-            None => String::new(),
-            Some(_) => return Err(unsupported("an STS host Go fails to unmarshal")),
-        };
+        // bson.Unmarshal(s1, &serverMessage{Nonce primitive.Binary "s"; Host string "h"}):
+        // elements in order (a key also matches lower-cased), the first type error stops.
+        let sm = decode_document(s1)?;
+        let (mut subtype, mut server_nonce, mut host) = (0u8, Vec::new(), Vec::new());
+        for (k, v) in &sm.0 {
+            let key = schema_rs::gostr::from_go_bytes(k);
+            let key = if key == "s" || key == "h" {
+                key.into_owned()
+            } else {
+                datasource_rs::gocase::to_lower(&key)
+            };
+            match (key.as_str(), v) {
+                ("s", Bson::Binary(t, d)) => (subtype, server_nonce) = (*t, d.clone()),
+                ("s", Bson::Null | Bson::Undefined) => (subtype, server_nonce) = (0, Vec::new()),
+                ("s", other) => {
+                    return Err(Error::Go(format!(
+                        "error decoding key {}: cannot decode {} into a Binary",
+                        schema_rs::gostr::from_go_bytes(k),
+                        crate::bson::type_name(other)
+                    )));
+                }
+                ("h", Bson::String(h) | Bson::Symbol(h)) => host = h.clone(),
+                ("h", Bson::ObjectId(o)) => host = o.to_vec(),
+                ("h", Bson::Binary(t, d)) => {
+                    if *t != 0 && *t != 2 {
+                        return Err(Error::Go(format!(
+                            "error decoding key {}: only binary values with subtype 0x00 or 0x02 can be decoded into string, but got subtype {t}",
+                            schema_rs::gostr::from_go_bytes(k)
+                        )));
+                    }
+                    host = d.clone();
+                }
+                ("h", Bson::Null | Bson::Undefined) => host = Vec::new(),
+                ("h", other) => {
+                    return Err(Error::Go(format!(
+                        "error decoding key {}: cannot decode {} into a string type",
+                        schema_rs::gostr::from_go_bytes(k),
+                        crate::bson::type_name(other)
+                    )));
+                }
+                _ => {}
+            }
+        }
+        // Go's string keeps the host's bytes: bytes that are not UTF-8 travel as escapes and
+        // are restored where the signature hashes them.
+        let host = schema_rs::gostr::from_go_bytes(&host).into_owned();
         if subtype != 0 {
             return Err(Error::Go(
                 "server reply contained unexpected binary subtype".into(),
@@ -587,10 +711,14 @@ impl AwsConversation {
         // finalMsg's GetWithContext, then the signer's own (a second retrieval when the
         // credentials already count as expired).
         let creds = self.credentials.get()?;
-        let unix = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|_| unsupported("a clock before 1970"))?
-            .as_secs();
+        // time.Now().UTC() formatted: a clock before 1970 is a date before 1970.
+        let unix = match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+            Ok(d) => i64::try_from(d.as_secs()).unwrap_or(i64::MAX),
+            Err(e) => {
+                let d = e.duration();
+                -i64::try_from(d.as_secs()).unwrap_or(0) - i64::from(d.subsec_nanos() > 0)
+            }
+        };
         let amz_date = amz_date(unix);
         let nonce64 = base64::engine::general_purpose::STANDARD.encode(&server_nonce);
         let signing = self.credentials.get()?;
@@ -601,7 +729,7 @@ impl AwsConversation {
         };
         let auth = sign(&signing, header_token, &region, &host, &amz_date, &nonce64);
         let mut d = Document::new()
-            .with("a", Bson::String(auth.into_bytes()))
+            .with("a", Bson::String(go_bytes(&auth)))
             .with("d", Bson::String(amz_date.into_bytes()));
         if !creds.session_token.is_empty() {
             d.push("t", Bson::String(creds.session_token.into_bytes()));
@@ -610,12 +738,17 @@ impl AwsConversation {
     }
 }
 
+/// A string's Go bytes (escapes of bytes that are not UTF-8 restored).
+fn go_bytes(s: &str) -> Vec<u8> {
+    schema_rs::gostr::unescape(s).into_owned()
+}
+
 /// `getRegion`.
 fn sts_region(host: &str) -> std::result::Result<String, &'static str> {
     if host.is_empty() {
         return Err("invalid STS host: empty");
     }
-    if host.len() > 255 {
+    if go_bytes(host).len() > 255 {
         return Err("invalid STS host: too large");
     }
     if host == "sts.amazonaws.com" {
@@ -630,9 +763,9 @@ fn sts_region(host: &str) -> std::result::Result<String, &'static str> {
 
 /// `YYYYMMDD'T'HHMMSS'Z'` (copied from drivers-dynamo-rs `sigv4::amz_date`, Howard Hinnant's
 /// civil_from_days).
-fn amz_date(unix: u64) -> String {
-    let days = i64::try_from(unix / 86_400).unwrap_or(0);
-    let secs = unix % 86_400;
+fn amz_date(unix: i64) -> String {
+    let days = unix.div_euclid(86_400);
+    let secs = unix.rem_euclid(86_400);
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -738,16 +871,16 @@ fn sign(
     let scope = format!("{date}/{region}/sts/aws4_request");
     let to_sign = format!(
         "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
-        hex(&sha2::Sha256::digest(canonical.as_bytes()))
+        hex(&sha2::Sha256::digest(go_bytes(&canonical)))
     );
     let k_date = hmac256(
         format!("AWS4{}", c.secret_access_key).as_bytes(),
         date.as_bytes(),
     );
-    let k_region = hmac256(&k_date, region.as_bytes());
+    let k_region = hmac256(&k_date, &go_bytes(region));
     let k_service = hmac256(&k_region, b"sts");
     let k_signing = hmac256(&k_service, b"aws4_request");
-    let signature = hex(&hmac256(&k_signing, to_sign.as_bytes()));
+    let signature = hex(&hmac256(&k_signing, &go_bytes(&to_sign)));
     format!(
         "AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={signed}, Signature={signature}",
         c.access_key_id
@@ -757,6 +890,110 @@ fn sign(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Go 1.27's `json.NewDecoder(...).Decode` into the Azure reply struct (probe run
+    /// 2026-12-13): the token, or the error text.
+    #[test]
+    fn azure_replies_like_go() {
+        let ok = |b: &str| azure_token(b.as_bytes(), None).unwrap();
+        let err = |b: &str| match azure_token(b.as_bytes(), None) {
+            Err(Error::Go(t)) => t,
+            other => panic!("{b}: {other:?}"),
+        };
+        assert_eq!(ok(r#"{"access_token":"a","expires_on":"123"}"#), "a");
+        assert_eq!(ok(r#"{"access_token":"a","expires_on":"null"}"#), "a");
+        assert_eq!(ok(r#"{"access_token":"a","expires_on":null}"#), "a");
+        assert_eq!(ok(r#"{"access_token":"a","expires_on":"+1"}"#), "a");
+        assert_eq!(ok(r#"{"access_token":"a","expires_on":"01"}"#), "a");
+        assert_eq!(ok(r#"{"access_token":"a","expires_on":"-0"}"#), "a");
+        assert_eq!(ok(r#"{"ACCESS_TOKEN":"b","Expires_On":"5"}"#), "b");
+        assert_eq!(ok(r#"{"access_token":"a","expires_on":"1"} trailing"#), "a");
+        assert_eq!(ok("null"), "");
+        let t = "json: cannot unmarshal number";
+        assert_eq!(
+            err(r#"{"access_token":"a","expires_on":123}"#),
+            format!("{t} into Go struct field .expires_on of type int64")
+        );
+        assert_eq!(
+            err(r#"{"access_token":"a","expires_on":" 1"}"#),
+            format!("{t}  1 into Go struct field .expires_on of type int64")
+        );
+        assert_eq!(
+            err(r#"{"access_token":"a","expires_on":"1e3"}"#),
+            format!("{t} 1e3 into Go struct field .expires_on of type int64")
+        );
+        assert_eq!(
+            err(r#"{"access_token":"a","expires_on":""}"#),
+            format!("{t}  into Go struct field .expires_on of type int64")
+        );
+        assert_eq!(
+            err(r#"{"access_token":"a","expires_on":true}"#),
+            "json: cannot unmarshal bool into Go struct field .expires_on of type int64"
+        );
+        assert_eq!(
+            err(r#"{"access_token":1}"#),
+            "json: cannot unmarshal number into Go struct field .access_token of type string"
+        );
+        // A read error matters only when the decoder needs more bytes.
+        let read = || Some(Error::Go("unexpected EOF".to_string()));
+        assert_eq!(
+            azure_token(br#"{"access_token":"a"}"#, read()).unwrap(),
+            "a"
+        );
+        assert!(
+            matches!(azure_token(br#"{"access_"#, read()), Err(Error::Go(t)) if t == "unexpected EOF")
+        );
+    }
+
+    /// `bson.Unmarshal` into `serverMessage` (probe run 2026-12-13).
+    #[test]
+    fn aws_server_message_like_go() {
+        let mut c = AwsConversation {
+            state: 1,
+            nonce: vec![1; 32],
+            credentials: AwsCredentials::new(
+                AwsValue::new("AKIDTEST", "secret", ""),
+                AwsHttp::new(awscore::env::Env::process(&[])),
+            ),
+        };
+        let msg = |d: Document| encode_document(&d).unwrap();
+        let err = |c: &mut AwsConversation, d: Document| match c.final_msg(&msg(d)) {
+            Err(Error::Go(t)) => t,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            err(&mut c, Document::new().with("s", Bson::Int32(1))),
+            "error decoding key s: cannot decode 32-bit integer into a Binary"
+        );
+        assert_eq!(
+            err(
+                &mut c,
+                Document::new()
+                    .with("s", Bson::Binary(0, vec![1]))
+                    .with("h", Bson::Int32(3))
+            ),
+            "error decoding key h: cannot decode 32-bit integer into a string type"
+        );
+        assert_eq!(
+            err(
+                &mut c,
+                Document::new().with("S", Bson::String(b"x".to_vec()))
+            ),
+            "error decoding key S: cannot decode string into a Binary"
+        );
+        // A host that is not UTF-8 is a Go string of those bytes: the checks run on it.
+        let mut nonce = vec![1; 32];
+        nonce.extend([2; 32]);
+        assert_eq!(
+            err(
+                &mut c,
+                Document::new()
+                    .with("s", Bson::Binary(0, nonce))
+                    .with("h", Bson::String(b"sts..\xff".to_vec()))
+            ),
+            "invalid STS host: empty part"
+        );
+    }
 
     #[test]
     fn regions() {

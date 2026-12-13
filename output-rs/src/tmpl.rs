@@ -350,6 +350,15 @@ fn strings_val<'a>(v: &[String]) -> Val<'a> {
 /// A slice whose nil-ness the Rust model does not keep (an empty Rust vector may be a Go
 /// nil or empty slice).
 fn maybe_nil_slice<'a>(t: Type, items: Vec<Val<'a>>) -> Val<'a> {
+    slice_val(t, items, true)
+}
+
+/// A `[]*T` built with `[]*T{}` + `append`: never nil, also when empty.
+fn non_nil_slice<'a>(t: Type, items: Vec<Val<'a>>) -> Val<'a> {
+    slice_val(t, items, false)
+}
+
+fn slice_val<'a>(t: Type, items: Vec<Val<'a>>, nil_if_empty: bool) -> Val<'a> {
     let len = items.len();
     Val::new(
         t,
@@ -358,7 +367,7 @@ fn maybe_nil_slice<'a>(t: Type, items: Vec<Val<'a>>) -> Val<'a> {
             off: 0,
             len,
             cap: None,
-            maybe_nil: len == 0,
+            maybe_nil: nil_if_empty && len == 0,
         })),
     )
 }
@@ -383,6 +392,87 @@ thread_local! {
     /// viewpoint they render, before its template runs), by address.
     static NORMALIZED_GROUPS: RefCell<std::collections::HashSet<usize>> =
         RefCell::new(std::collections::HashSet::new());
+}
+
+/// Which of a schema's slices Go holds as non-nil even when empty ([`note_non_nil_slices`],
+/// [`note_viewpoint_schemas`]); the model does not record nil-ness, and an empty slice is
+/// otherwise read as nil (tbls builds most slices with `append` from nil).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct NonNil {
+    /// `Schema.Tables`.
+    pub tables: bool,
+    /// `Schema.Relations`.
+    pub relations: bool,
+    /// Every column's `ChildRelations` and `ParentRelations`.
+    pub column_relations: bool,
+}
+
+thread_local! {
+    /// [`NonNil`] by schema address, until the outermost [`Run`](crate::tmpl::Run) ends.
+    static NON_NIL_SLICES: RefCell<HashMap<usize, NonNil>> = RefCell::new(HashMap::new());
+}
+
+/// Records which empty slices of `s` are non-nil in Go, for the caller that knows where the
+/// schema came from: Go's drivers build `Tables` and most build `Relations` with `[]*T{}`
+/// (PostgreSQL, MySQL, SQLite, SQL Server, Spanner; `Tables` also MongoDB, DynamoDB,
+/// BigQuery, Snowflake), and `json.Unmarshal` of `"tables": []` / `"relations": []` gives
+/// non-nil slices where a missing key or `null` gives nil. Seen by templates as
+/// `ne .Relations nil`, `eq .Tables .Tables` (Go: non-comparable type) and `%#v`
+/// (`[]*schema.Table{}`). Lasts until the outermost [`Run`](crate::tmpl::Run) ends.
+pub fn note_non_nil_slices(s: &Schema, n: NonNil) {
+    NON_NIL_SLICES.with(|m| {
+        let mut m = m.borrow_mut();
+        for a in [
+            std::ptr::from_ref(s) as usize,
+            std::ptr::from_ref(current(s)) as usize,
+        ] {
+            let e = m.entry(a).or_default();
+            e.tables |= n.tables;
+            e.relations |= n.relations;
+            e.column_relations |= n.column_relations;
+        }
+    });
+}
+
+/// Records the viewpoint schemas of `s` whose slices Go rebuilt as `[]*T{}`: `Repair`
+/// clones the schema (a JSON round trip, which leaves empty slices nil) and `Filter`s it;
+/// each excluded table goes through `excludeTableFromSchema`, which rebuilds `Tables`,
+/// `Relations` and every column's `ChildRelations`/`ParentRelations` with `[]*T{}` +
+/// `append`. A table was excluded exactly when the viewpoint schema holds fewer tables than
+/// `s`.
+pub fn note_viewpoint_schemas(s: &Schema) {
+    for v in s.viewpoints.iter() {
+        if let Some(vs) = v.schema.as_deref()
+            && vs.tables.len() < s.tables.len()
+        {
+            note_non_nil_slices(
+                vs,
+                NonNil {
+                    tables: true,
+                    relations: true,
+                    column_relations: true,
+                },
+            );
+        }
+    }
+}
+
+/// What [`note_non_nil_slices`] recorded for `s`.
+fn non_nil_slices(s: &Schema) -> NonNil {
+    NON_NIL_SLICES.with(|m| {
+        m.borrow()
+            .get(&(std::ptr::from_ref(s) as usize))
+            .copied()
+            .unwrap_or_default()
+    })
+}
+
+/// Forgets the address-keyed records of one output run (a later schema can reuse an
+/// address): called when the outermost [`Run`](crate::tmpl::Run) ends.
+pub(crate) fn clear_run_records() {
+    NON_NIL_SLICES.with(|m| m.borrow_mut().clear());
+    NORMALIZED_GROUPS.with(|m| m.borrow_mut().clear());
+    NIL_GROUPS.with(|m| m.borrow_mut().clear());
 }
 
 thread_local! {
@@ -443,8 +533,8 @@ impl<'a> GoStruct<'a> {
                 match i {
                     0 => s_val(&s.name),
                     1 => s_val(&s.desc),
-                    2 => d.tables_in(si, &s.tables),
-                    3 => d.relations_in(si, &s.relations),
+                    2 => d.schema_tables_in(si, &s.tables),
+                    3 => d.schema_relations_in(si, &s.relations, false),
                     4 => maybe_nil_slice(
                         ty("[]*schema.Function"),
                         (0..s.functions.len())
@@ -544,8 +634,8 @@ impl<'a> GoStruct<'a> {
                     6 => self.null_field(si, c, NullKind::Int32),
                     7 => self.null_field(si, c, NullKind::Float64),
                     8 => d.labels(si, LabelOwner::Column(c), col.labels.len()),
-                    9 => d.relations_in(si, &col.parent_relations),
-                    10 => d.relations_in(si, &col.child_relations),
+                    9 => d.schema_relations_in(si, &col.parent_relations, true),
+                    10 => d.schema_relations_in(si, &col.child_relations, true),
                     11 => b_val(col.pk),
                     12 => b_val(col.fk),
                     _ => b_val(col.hide_for_er),
@@ -708,7 +798,10 @@ impl<'a> GoStruct<'a> {
                             .collect(),
                     ),
                     _ => match v.schema.as_deref() {
-                        Some(vs) => d.schema_ptr(vs),
+                        Some(vs) => {
+                            note_viewpoint_schemas(s);
+                            d.schema_ptr(vs)
+                        }
                         None => nil_ptr("*schema.Schema"),
                     },
                 }
@@ -848,6 +941,48 @@ impl<'a> GoData<'a> {
         )
     }
 
+    /// A schema's `Tables` ([`note_viewpoint_schemas`] decides whether an empty one is nil).
+    fn schema_tables_in(&self, si: usize, ids: &[TableId]) -> Val<'a> {
+        if ids.is_empty() && non_nil_slices(self.ctx.schemas.borrow()[si]).tables {
+            return self.tables_non_nil_in(si, ids);
+        }
+        self.tables_in(si, ids)
+    }
+
+    /// A schema's `Relations` or a column's `ChildRelations`/`ParentRelations`
+    /// ([`note_viewpoint_schemas`] decides whether an empty one is nil).
+    fn schema_relations_in(&self, si: usize, ids: &[RelationId], column: bool) -> Val<'a> {
+        let n = non_nil_slices(self.ctx.schemas.borrow()[si]);
+        if ids.is_empty()
+            && if column {
+                n.column_relations
+            } else {
+                n.relations
+            }
+        {
+            return self.relations_non_nil_in(si, ids);
+        }
+        self.relations_in(si, ids)
+    }
+
+    fn tables_non_nil_in(&self, si: usize, ids: &[TableId]) -> Val<'a> {
+        non_nil_slice(
+            ty("[]*schema.Table"),
+            ids.iter()
+                .map(|&t| self.ptr("*schema.Table", Obj::Table(si, t)))
+                .collect(),
+        )
+    }
+
+    fn relations_non_nil_in(&self, si: usize, ids: &[RelationId]) -> Val<'a> {
+        non_nil_slice(
+            ty("[]*schema.Relation"),
+            ids.iter()
+                .map(|&r| self.ptr("*schema.Relation", Obj::Relation(si, r)))
+                .collect(),
+        )
+    }
+
     fn columns_in(&self, si: usize, ids: &[ColumnId]) -> Val<'a> {
         maybe_nil_slice(
             ty("[]*schema.Column"),
@@ -879,6 +1014,34 @@ impl<'a> GoData<'a> {
     pub fn relations(&self, s: &'a Schema, ids: &[RelationId]) -> Val<'a> {
         let si = self.schema_index(s);
         self.relations_in(si, ids)
+    }
+
+    /// `s.Tables` itself (nil when empty unless [`note_viewpoint_schemas`] recorded `s`).
+    pub fn schema_tables(&self, s: &'a Schema) -> Val<'a> {
+        let si = self.schema_index(s);
+        let ids = self.ctx.schemas.borrow()[si].tables.clone();
+        self.schema_tables_in(si, &ids)
+    }
+
+    /// `s.Relations` itself (nil when empty unless [`note_viewpoint_schemas`] recorded `s`).
+    pub fn schema_relations(&self, s: &'a Schema) -> Val<'a> {
+        let si = self.schema_index(s);
+        let ids = self.ctx.schemas.borrow()[si].relations.clone();
+        self.schema_relations_in(si, &ids, false)
+    }
+
+    /// A `[]*schema.Table` Go builds with `[]*Table{}` (`CollectTablesAndRelations`,
+    /// `tables[1:]` of it, `SeparateTablesThatAreIncludedOrNot`, `lo.Without`): never nil.
+    pub fn tables_non_nil(&self, s: &'a Schema, ids: &[TableId]) -> Val<'a> {
+        let si = self.schema_index(s);
+        self.tables_non_nil_in(si, ids)
+    }
+
+    /// A `[]*schema.Relation` Go builds with `[]*Relation{}` (`CollectTablesAndRelations`):
+    /// never nil.
+    pub fn relations_non_nil(&self, s: &'a Schema, ids: &[RelationId]) -> Val<'a> {
+        let si = self.schema_index(s);
+        self.relations_non_nil_in(si, ids)
     }
 
     /// `*config.ShowColumnTypes`.

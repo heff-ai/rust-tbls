@@ -18,6 +18,21 @@ pub trait RowReader {
     /// The result column names of `SELECT * FROM 'main'.'<table>'` for a view or a virtual
     /// table (what `sqlite3_column_name` gives), or the error preparing it reports.
     fn select_star(&self, table: &Table) -> Result<Vec<String>, Error>;
+    /// Run `SELECT <cols> FROM 'main'.'<table>'` over a view or virtual table: None when the
+    /// statement fails (to prepare or to run), else its rows and whether their order is the
+    /// one SQLite must produce. `Unsupported` when the result cannot be known to be SQLite's.
+    fn query(&self, table: &Table, cols: &[&str]) -> Result<Option<QueryRows>, Error>;
+}
+
+/// The rows of a statement run inside a module constructor.
+#[derive(Debug, Clone)]
+pub struct QueryRows {
+    pub rows: Vec<Vec<Value>>,
+    /// The order of `rows` is the one SQLite must produce.
+    pub ordered: bool,
+    /// Otherwise, when known: every order SQLite's query planner may produce (permutations of
+    /// `rows`).
+    pub alts: Vec<Vec<usize>>,
 }
 
 /// What this crate cannot do inside a module constructor: read rows of a view or virtual
@@ -37,43 +52,15 @@ fn col_or_rowid(t: &Table, name: &str) -> Option<Option<usize>> {
     }
 }
 
-/// `sqlite3_value_int`: a 32-bit int (INTEGER truncated, REAL cast, TEXT and BLOB read as a
-/// leading number).
+/// `sqlite3_value_int`: `sqlite3VdbeIntValue` truncated to 32 bits (REAL through
+/// `sqlite3RealToI64`, TEXT and BLOB through `sqlite3Atoi64`: the leading integer only).
 fn value_int(v: &Value) -> i64 {
-    let from_text = |b: &[u8]| -> i64 {
-        // sqlite3AtoF/sqlite3Atoi64 as sqlite3VdbeIntValue uses them: leading spaces, a
-        // number prefix (integer, or a real cast to int).
-        let s = String::from_utf8_lossy(b);
-        let t = s.trim_start_matches([' ', '\t', '\n', '\x0c', '\r']);
-        let end = t
-            .char_indices()
-            .take_while(|(i, c)| {
-                c.is_ascii_digit()
-                    || *c == '.'
-                    || (*i == 0 && (*c == '-' || *c == '+'))
-                    || *c == 'e'
-                    || *c == 'E'
-            })
-            .map(|(i, c)| i + c.len_utf8())
-            .last()
-            .unwrap_or(0);
-        let num = t.get(..end).unwrap_or_default();
-        if let Ok(i) = num.parse::<i64>() {
-            i
-        } else {
-            let mut n = num;
-            while !n.is_empty() && n.parse::<f64>().is_err() {
-                n = n.get(..n.len() - 1).unwrap_or_default();
-            }
-            n.parse::<f64>().map(|f| f as i64).unwrap_or(0)
-        }
-    };
     let wide = match v {
         Value::Null => 0,
         Value::Integer(i) => *i,
-        Value::Real(f) => *f as i64,
-        Value::Text(t) => from_text(t.as_bytes()),
-        Value::Blob(b) => from_text(b),
+        Value::Real(f) => crate::eval::value::real_to_i64(*f),
+        Value::Text(t) => crate::eval::value::atoi64(&crate::text::to_go_bytes(t)).1,
+        Value::Blob(b) => crate::eval::value::atoi64(b).1,
     };
     i64::from(wide as i32)
 }
@@ -1056,12 +1043,12 @@ fn fts5(
     let Some(cfg) = schema.find_table(&cfg_name) else {
         return Err(ctor_failed(table));
     };
-    let rows: Vec<Vec<Value>> = match &cfg.kind {
+    let cfg_rows: QueryRows = match &cfg.kind {
         TabKind::Ordinary => {
             let (Some(k), Some(v)) = (col_or_rowid(cfg, "k"), col_or_rowid(cfg, "v")) else {
                 return Err(ctor_failed(table));
             };
-            reader
+            let rows = reader
                 .rows(cfg)?
                 .into_iter()
                 .map(|(rowid, row)| {
@@ -1071,25 +1058,68 @@ fn fts5(
                     };
                     vec![get(k), get(v)]
                 })
-                .collect()
+                .collect();
+            QueryRows {
+                rows,
+                ordered: true,
+                alts: Vec::new(),
+            }
         }
-        _ => {
-            return Err(unsupported(
-                M,
-                format!("{cfg_name} is a view or virtual table (its rows need an SQL engine)"),
-            ));
-        }
+        // A view or a virtual table: SQLite runs the statement.
+        _ => match reader.query(cfg, &["k", "v"])? {
+            Some(r) => r,
+            None => return Err(ctor_failed(table)),
+        },
     };
-    let mut version: i64 = 0;
-    for row in rows {
+    // The last row whose key is `version` (sqlite3_stricmp of sqlite3_column_text) wins.
+    let is_version = |row: &Vec<Value>| -> bool {
         let key = match row.first() {
-            Some(Value::Text(t)) => Some(t.clone()),
-            Some(Value::Blob(b)) => Some(crate::text::from_go_bytes(b).into_owned()),
-            Some(Value::Integer(i)) => Some(i.to_string()),
+            Some(Value::Text(t)) => Some(crate::text::to_go_bytes(t).into_owned()),
+            Some(Value::Blob(b)) => Some(b.clone()),
+            Some(Value::Integer(i)) => Some(i.to_string().into_bytes()),
+            Some(Value::Real(r)) => Some(crate::text::real_text(*r).into_bytes()),
             _ => None,
         };
-        if key.is_some_and(|k| stricmp(&k, "version")) {
-            version = value_int(row.get(1).unwrap_or(&Value::Null));
+        key.is_some_and(|k| {
+            let end = k.iter().position(|&c| c == 0).unwrap_or(k.len());
+            k.get(..end)
+                .is_some_and(|k| k.eq_ignore_ascii_case(b"version"))
+        })
+    };
+    let last_version = |order: &mut dyn Iterator<Item = usize>| -> i64 {
+        let mut version: i64 = 0;
+        for i in order {
+            if let Some(row) = cfg_rows.rows.get(i)
+                && is_version(row)
+            {
+                version = value_int(row.get(1).unwrap_or(&Value::Null));
+            }
+        }
+        version
+    };
+    let version = last_version(&mut (0..cfg_rows.rows.len()));
+    if !cfg_rows.ordered {
+        // Every order the planner may choose must give the same answer: each known order, or
+        // (with no known set of orders) any order, i.e. all `version` rows agree.
+        let same = if cfg_rows.alts.is_empty() {
+            cfg_rows
+                .rows
+                .iter()
+                .filter(|r| is_version(r))
+                .all(|r| value_int(r.get(1).unwrap_or(&Value::Null)) == version)
+        } else {
+            cfg_rows
+                .alts
+                .iter()
+                .all(|a| last_version(&mut a.iter().copied()) == version)
+        };
+        if !same {
+            return Err(unsupported(
+                M,
+                format!(
+                    "{cfg_name} yields `version` rows with different values in an order SQLite's query planner chooses"
+                ),
+            ));
         }
     }
     if version != 4 && version != 5 {
@@ -1376,6 +1406,9 @@ mod tests {
         }
         fn select_star(&self, _: &Table) -> Result<Vec<String>, Error> {
             Ok(Vec::new())
+        }
+        fn query(&self, _: &Table, _: &[&str]) -> Result<Option<QueryRows>, Error> {
+            Ok(None)
         }
     }
 
