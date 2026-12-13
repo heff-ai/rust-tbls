@@ -24,9 +24,15 @@
 //! ([`Error::Sqlite`]), or [`Error::Unsupported`] when this crate cannot be sure to answer like
 //! SQLite. Callers fall back to real SQLite (for tbls: the Go original) on `Unsupported`.
 //!
-//! What is still `Unsupported`: text that is not valid in the database encoding (SQLite and Go
-//! pass the bytes on; this crate's values are Rust strings), view columns whose name carries
-//! SQLite's random suffix (unless [`Database::set_deterministic_suffixes`]), a corrupt cell
+//! Text that is not valid UTF-8 (in a UTF-8 database, or after SQLite's own UTF-16 to UTF-8
+//! translation) is answered as the bytes SQLite hands go-sqlite3, carried in Rust strings as
+//! escape characters (U+10FF00 + byte, see [`text`]; ). The sixth and later result columns
+//! of one name are named with a counter instead of SQLite's random number (see
+//! [`Database::set_deterministic_suffixes`]).
+//!
+//! What is still `Unsupported`: view columns whose name carries SQLite's random suffix (only
+//! with [`Database::set_deterministic_suffixes`] off), a BLOB in a UTF-16 database's schema
+//! table, a corrupt cell
 //! that makes SQLite read past the end of a page buffer, schema statements whose build errors
 //! are not known to be SQLite's text (CREATE TEMP, a CHECK constraint or generated column that
 //! does not resolve to plain columns and known functions, a trigger body that does not parse),
@@ -70,6 +76,7 @@ mod parser;
 mod resolve;
 mod scan;
 mod schema;
+pub mod text;
 mod token;
 mod vtab;
 
@@ -77,7 +84,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
 
-pub use file::{MasterRow, Value};
+pub use file::{MasterRow, Value, super_journal_name};
 
 use file::Pager;
 use schema::{Column, IDX_APPDEF, IDX_PK, IDX_UNIQUE, Schema, TabKind, Table, stricmp};
@@ -99,6 +106,24 @@ fn on_deep_stack<T: Send>(f: impl FnOnce() -> Result<T> + Send) -> Result<T> {
             .join()
             .unwrap_or_else(|_| Err(Error::Unsupported("the reader thread failed".into())))
     })
+}
+
+/// The bytes of the database file at `path` as SQLite leaves them after rolling back a hot
+/// rollback journal (`pager_playback`), computed in memory: the files are never written. A
+/// file without a hot journal is returned as it is. For tests that compare the in-memory
+/// rollback with the file SQLite itself rolled back (D10).
+pub fn rolled_back_image(path: impl AsRef<Path>) -> Result<Vec<u8>> {
+    Pager::open(path.as_ref(), OpenOptions::default())?.file_image()
+}
+
+/// `column = ?` with a bound text parameter: byte equality in a UTF-8 database; in a UTF-16
+/// database SQLite translates the parameter (`READ_UTF8`) and compares the code units.
+fn param_eq(stored: &Value, units: Option<&Vec<u16>>, param: &str) -> bool {
+    match (stored, units) {
+        (Value::Text(_), Some(u)) => *u == text::utf8_to_utf16(&text::to_go_bytes(param)),
+        (Value::Text(s), None) => s == param,
+        _ => false,
+    }
 }
 
 /// The SQLite version whose behavior this crate reproduces (and `sqlite_version()` reports).
@@ -299,27 +324,29 @@ impl Database {
             master,
             schema,
             vtabs,
-            views: std::sync::Mutex::new(resolve::ViewCache::default()),
+            views: std::sync::Mutex::new(resolve::ViewCache::new(true)),
         })
     }
 
-    /// Name the sixth and later result columns of one name in a view deterministically.
+    /// Name the sixth and later result columns of one name in a view deterministically (the
+    /// default, approved by the user on 2026-12-11).
     ///
     /// SQLite (`sqlite3ColumnsFromExprList`) names them `name:N` with `N` drawn from
     /// `sqlite3_randomness`, a generator seeded once per process from the operating system
     /// (`/dev/urandom`): the names change from one run to the next, so no fixed answer can
-    /// match them. By default a view whose columns carry such a name answers `Unsupported`.
-    /// With this switch on, the draw returns the counter itself, so the names continue
-    /// `name:5`, `name:6`, ... (still checked for collisions exactly as SQLite does): one of
-    /// the answers SQLite could give, the same on every run. Proposed in pending
-    /// the user's approval; off by default.
+    /// match them. With this switch on, the draw is the counter, advanced past every name
+    /// already given to a column of the result and every name a later column of the result
+    /// starts from, so the names continue `name:5`, `name:6`, ... and never collide or
+    /// rename a later column: one of the answers SQLite can give, the same on every run.
+    /// Off, the draw is modelled by a number SQLite can never print, and a view whose
+    /// columns carry one answers `Unsupported` (the exact model of SQLite the differential
+    /// tests against SQLite use, where an error or an outer query hides the suffix).
     pub fn set_deterministic_suffixes(&self, on: bool) {
         if let Ok(mut v) = self.views.lock()
             && v.deterministic_suffixes != on
         {
             // Views computed under the other rule are computed again.
-            *v = resolve::ViewCache::default();
-            v.deterministic_suffixes = on;
+            *v = resolve::ViewCache::new(on);
         }
     }
 
@@ -358,8 +385,8 @@ impl Database {
             .iter()
             .filter(|m| {
                 m.typ == Value::Text("index".into())
-                    && m.tbl_name == Value::Text(tbl_name.into())
-                    && m.name == Value::Text(name.into())
+                    && param_eq(&m.tbl_name, m.utf16.as_ref().map(|u| &u.1), tbl_name)
+                    && param_eq(&m.name, m.utf16.as_ref().map(|u| &u.0), name)
             })
             .map(|m| vec![m.sql.clone()])
             .collect();
@@ -373,7 +400,8 @@ impl Database {
             .master
             .iter()
             .filter(|m| {
-                m.typ == Value::Text("trigger".into()) && m.tbl_name == Value::Text(tbl_name.into())
+                m.typ == Value::Text("trigger".into())
+                    && param_eq(&m.tbl_name, m.utf16.as_ref().map(|u| &u.1), tbl_name)
             })
             .map(|m| vec![m.name.clone(), m.sql.clone()])
             .collect();

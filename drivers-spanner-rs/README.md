@@ -166,6 +166,18 @@ Supported from the environment: `SPANNER_EMULATOR_HOST` (with `http://`, `https:
 `SPANNER_DISABLE_AFE_SERVER_TIMING=false`, `HTTPS_PROXY`/`NO_PROXY` (CONNECT, Basic auth), and
 all of gcp.go's credential variables (via gcpauth).
 
+## Client identification
+
+| Field | What Go sends | Why it is not required | What Rust sends |
+|---|---|---|---|
+| gRPC metadata `x-goog-api-client` | `gl-go/1.27.3 gccl/1.96.1 gapic/1.96.1 gax/2.27.0 grpc/1.84.0 pb/1.36` | client usage metrics; Spanner and the emulator answer without it | nothing |
+| `user-agent` (and on proxy `CONNECT`) | `spanner-go/v1.96.1 grpc-go/1.84.0` | static client name and version | kept |
+| `x-goog-request-params`, `google-cloud-resource-prefix`, `x-goog-spanner-route-to-leader`, `x-goog-spanner-request-id`, opt-in tracing/timing | routing, resource and request ids | operational | kept |
+
+Proof: `tests/replay.rs` leaves `x-goog-api-client` out of Go's recorded metadata only
+(emulator: 45 RPCs byte-identical; scripted server: 297 RPCs) and asserts the port never sends
+it; `tests/fixtures/probes/wirecmp.py` and `logcmp.py` drop it from Go's side only.
+
 ## Logging
 
 - `GOOGLE_SDK_GO_LOGGING_LEVEL=debug|info|warn|error`: gax-go's JSON logger on stderr.
@@ -237,3 +249,8 @@ curve25519-dalek, generic-array, getrandom, libc, libm, num-bigint-dig, num-trai
 proc-macro2, quote, rustls, zerocopy) only probe `rustc --version`/cfgs. TLS is rustls with
 rustls-rustcrypto (via gohttp); randomness is getrandom (OS, via libc); `wasi`/`r-efi` appear
 only as getrandom's target-specific Rust crates for wasm/UEFI targets.
+
+## Compatibility notes
+
+`ResultSetMetadata` without `RowType` records Go's nil-dereference crash; DSNs
+without instance/database record Go's index-out-of-range crash in `datasource-rs`.

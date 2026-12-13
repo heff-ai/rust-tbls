@@ -11,6 +11,8 @@ name = "awscore"
 crate-type = ["rlib"]
 
 [dependencies]
+# Where Go panics: first line, exit 2.
+godiag = { path = "../godiag" }
 # Go init-time stderr lines come first (goslog::prelude).
 goslog = { path = "../goslog" }
 # os.Stderr writes as Go makes them (errors dropped, EPIPE kills, EAGAIN waits).
@@ -21,6 +23,8 @@ schema-rs = { path = "../../schema-rs" }
 gohttp = { path = "../gohttp" }
 # Go's syscall.Errno texts and *os.PathError per OS.
 gosys = { path = "../gosys" }
+# credential_process: os/exec as aws-sdk-go-v2 processcreds runs it.
+goexec = { path = "../goexec" }
 # Go's resolver texts (container credential host checks).
 gonet = { path = "../gonet" }
 # Go's encoding/json (v1 on v2) decoding and error texts (protocol error bodies).

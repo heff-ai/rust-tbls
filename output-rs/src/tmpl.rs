@@ -81,17 +81,23 @@ pub fn read_template(path: &str, cwd: Option<&Path>) -> Result<String> {
 }
 
 /// Go `template.Must(template.New(name).Funcs(output.Funcs(dict)).Parse(text))` then
-/// `Execute(wr, data)`. A parse error makes Go panic (`template.Must`): not reproduced.
+/// `Execute(wr, data)`. A parse error makes Go panic in `template.Must` with the error
+/// (`panic: <err.Error()>`): recorded as a crash before anything is written.
 pub fn execute<'a>(name: &str, text: &str, dict: &'a Dict, data: Val<'a>) -> Result<Rendered> {
     let t = match Template::new(name).funcs(funcs(dict)).parse(text) {
         Ok(t) => t,
         Err(gotemplate::Error::Go(e)) => {
-            return Err(Error::Unsupported(format!(
-                "template parse error (Go panics in template.Must): {e}"
-            )));
+            return Err(Error::Unsupported(godiag::crash::panic(e)));
         }
         Err(gotemplate::Error::Unsupported(u)) => return Err(Error::Unsupported(u)),
     };
+    if schema_rs::gostr::active() {
+        // the schema holds text that is not UTF-8. A template's `len`, `slice`,
+        // `index` and `printf` would have to see Go's bytes; crates/gotemplate does not yet.
+        return Err(Error::Unsupported(
+            "a user template over text that is not UTF-8".into(),
+        ));
+    }
     let (out, err) = t.execute(Some(data));
     match err {
         None => Ok(Rendered { out, err: None }),

@@ -240,3 +240,10 @@ the converters, query texts) always run.
 
 `cargo run --example analyze -- <tbls dsn> [--inline]` prints the JSON (or the error) for one
 DSN.
+
+## Compatibility notes
+
+Duplicate connection-string keys (`splitConnectionStringURL`) are checked in URL order, one
+of Go's random map orders (front-door probe in `rust/cmd-rs/tests/probes/
+crash_order.py`). The empty peer-certificate guard of `VerifyConnection` is a recorded crash
+.

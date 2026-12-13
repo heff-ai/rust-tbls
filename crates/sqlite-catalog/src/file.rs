@@ -33,6 +33,9 @@ pub struct MasterRow {
     pub tbl_name: Value,
     pub rootpage: Value,
     pub sql: Value,
+    /// In a UTF-16 database: the stored code units of `name` and `tbl_name` (TEXT values),
+    /// which SQLite compares with a bound parameter after translating it to UTF-16.
+    pub utf16: Option<Box<(Vec<u16>, Vec<u16>)>>,
 }
 
 fn malformed(what: impl std::fmt::Display) -> Error {
@@ -197,7 +200,7 @@ const JOURNAL_MAGIC: [u8; 8] = [0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7];
 const PENDING_BYTE: u32 = 0x4000_0000;
 
 /// `readSuperJournal`: the super-journal name recorded at the end of a journal, if valid.
-fn super_journal_name(j: &[u8]) -> Option<Vec<u8>> {
+pub fn super_journal_name(j: &[u8]) -> Option<Vec<u8>> {
     let sz = j.len();
     if sz < 16 {
         return None;
@@ -520,6 +523,16 @@ impl Pager {
             journal,
             opts.read_only,
         )
+    }
+
+    /// The database file as this reader sees it after a hot journal's in-memory rollback
+    /// (before the WAL): the bytes SQLite's `pager_playback` leaves in the file.
+    pub fn file_image(&mut self) -> Result<Vec<u8>, Error> {
+        let n = usize::try_from(self.src.len())
+            .map_err(|_| Error::Unsupported("database file too large".into()))?;
+        let mut v = vec![0u8; n];
+        self.src.read_at(0, &mut v)?;
+        Ok(v)
     }
 
     /// In-memory images of the database file, its `-wal` and its `-journal`.
@@ -967,32 +980,14 @@ impl Pager {
         Ok(out)
     }
 
+    /// `sqlite3_column_text`: the bytes of a TEXT value in UTF-8 (translated from UTF-16 by
+    /// SQLite's own rules), held as Go holds them (see `text.rs`).
     fn text(&self, b: &[u8]) -> Result<String, Error> {
-        let invalid =
-            || Error::Unsupported("text that is not valid in the database encoding".into());
-        match self.encoding {
-            2 | 3 => {
-                if !b.len().is_multiple_of(2) {
-                    return Err(invalid());
-                }
-                let units: Vec<u16> = b
-                    .chunks_exact(2)
-                    .map(|c| {
-                        let pair = [
-                            c.first().copied().unwrap_or(0),
-                            c.get(1).copied().unwrap_or(0),
-                        ];
-                        if self.encoding == 2 {
-                            u16::from_le_bytes(pair)
-                        } else {
-                            u16::from_be_bytes(pair)
-                        }
-                    })
-                    .collect();
-                String::from_utf16(&units).map_err(|_| invalid())
-            }
-            _ => String::from_utf8(b.to_vec()).map_err(|_| invalid()),
-        }
+        Ok(match self.encoding {
+            2 | 3 => crate::text::from_go_bytes(&crate::text::utf16_to_utf8(b, self.encoding == 3))
+                .into_owned(),
+            _ => crate::text::from_go_bytes(b).into_owned(),
+        })
     }
 }
 

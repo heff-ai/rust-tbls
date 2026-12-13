@@ -38,6 +38,7 @@ dependencies = [
  "gosys",
  "libc",
  "nix",
+ "windows-sys",
 ]
 
 [[package]]
@@ -51,6 +52,7 @@ dependencies = [
 name = "gosys"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "windows-sys",
 ]
 

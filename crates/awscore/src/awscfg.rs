@@ -576,7 +576,8 @@ fn open_ini(path: &str) -> Result<Option<Sections>> {
         .map_err(|_| unsupported("a shared AWS config file that is not UTF-8"))?;
     ini::parse(&text, path)
         .map(Some)
-        .ok_or_else(|| unsupported("a shared config value that is a lone quote (Go panics)"))
+        // `unquote` of a lone quote slices `s[1:0]`: Go panics.
+        .ok_or_else(|| unsupported(godiag::crash::slice_bounds("[1:0]")))
 }
 
 fn load_ini_files(files: &[String]) -> Result<Sections> {
@@ -1115,6 +1116,13 @@ pub enum CredSpec {
     /// `logincreds.New` (AWS sign-in `login_session`): the cached token file.
     Login {
         path: String,
+        sources: Vec<&'static str>,
+    },
+    /// `processcreds.NewProvider(credential_process)`: `sh -c <command>`
+    /// (`cmd.exe /C` on windows) in the environment `env` (Go's `os.Environ()`).
+    Process {
+        command: String,
+        env: crate::env::Env,
         sources: Vec<&'static str>,
     },
     /// Wrapped in `aws.NewCredentialsCache` (expiry window in seconds).

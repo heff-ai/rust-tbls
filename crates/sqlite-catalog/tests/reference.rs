@@ -50,6 +50,11 @@ fn value_matches(got: &Value, want: &J) -> bool {
         (Value::Null, J::Null) => true,
         (Value::Integer(i), J::Number(n)) => n.as_i64() == Some(*i),
         (Value::Text(s), J::String(w)) => s == w,
+        // TEXT that is not valid UTF-8: the bytes Go got, carried as escapes.
+        (Value::Text(s), J::Object(o)) => o
+            .get("tx")
+            .and_then(J::as_str)
+            .is_some_and(|h| hex(&go_bytes(s)) == h),
         (Value::Real(f), J::Object(o)) => o
             .get("r")
             .and_then(J::as_str)
@@ -63,6 +68,48 @@ fn value_matches(got: &Value, want: &J) -> bool {
         }),
         _ => false,
     }
+}
+
+/// The bytes Go holds for a value carried with escapes (U+10FF00 + byte, see `text.rs`).
+fn go_bytes(s: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    for c in s.chars() {
+        let u = u32::from(c);
+        if (0x10_FF80..=0x10_FFFF).contains(&u) {
+            out.push((u - 0x10_FF00) as u8);
+        } else {
+            let mut b = [0u8; 4];
+            out.extend_from_slice(c.encode_utf8(&mut b).as_bytes());
+        }
+    }
+    out
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// An error text as the generator's JSON holds it: Go's encoder writes U+FFFD for each byte
+/// `utf8.DecodeRune` rejects.
+fn go_json_text(s: &str) -> String {
+    let b = go_bytes(s);
+    let mut out = String::new();
+    let mut i = 0;
+    while i < b.len() {
+        let rest = b.get(i..).unwrap_or_default();
+        let valid = match std::str::from_utf8(rest) {
+            Ok(v) => v,
+            Err(e) => std::str::from_utf8(rest.get(..e.valid_up_to()).unwrap_or_default())
+                .unwrap_or_default(),
+        };
+        out.push_str(valid);
+        i += valid.len();
+        if i < b.len() {
+            out.push('\u{FFFD}');
+            i += 1;
+        }
+    }
+    out
 }
 
 fn rows_match(got: &Rows, cols: Option<&J>, want: &J) -> bool {
@@ -95,7 +142,17 @@ struct Stats {
     dbs_identical: usize,
 }
 
+/// Open a corpus database with SQLite's own column naming: the sixth and later result columns
+/// of one name carry a modelled random suffix and answer `Unsupported` (the reference answers
+/// hold SQLite's random digits). `deterministic_corpus` checks the deterministic names.
 fn open(corpus: &str, db: &str) -> Result<Database, Error> {
+    let db = open_deterministic(corpus, db)?;
+    db.set_deterministic_suffixes(false);
+    Ok(db)
+}
+
+/// Open a corpus database as the tbls driver does (deterministic suffixes, the default).
+fn open_deterministic(corpus: &str, db: &str) -> Result<Database, Error> {
     let dir = base(corpus).unwrap_or_else(fixtures).join(corpus);
     let file = if db == "testdb" {
         "testdb.sqlite3".to_string()
@@ -164,7 +221,7 @@ fn run_corpus(corpus: &str) -> Stats {
                     }
                 }
                 Err(Error::Sqlite(m)) => {
-                    if want_err == Some(m.as_str()) && !at_next {
+                    if want_err == Some(go_json_text(&m).as_str()) && !at_next {
                         st.identical += 1;
                     } else {
                         all_identical = false;
@@ -394,13 +451,17 @@ fn views4_corpus() {
     check("views4", &st, false);
 }
 
-/// More than five result columns of one name: SQLite names the sixth and later ones with a
-/// random suffix (`sqlite3_randomness`). By default those views are `Unsupported`; with
-/// `Database::set_deterministic_suffixes` they answer SQLite's names with the counter going
-/// on (`a:5`, `a:6`, ...) in place of the random numbers, everything else identical.
-#[test]
-fn random_suffix_views() {
-    let text = fs::read_to_string(fixtures().join("views5.jsonl")).unwrap_or_default();
+/// More than five result columns of one name: SQLite names the sixth and later ones
+/// with a random suffix (`sqlite3_randomness`); the tbls driver uses the counter instead.
+/// Over a whole corpus, every statement answers exactly as the SQLite model (`open`) does,
+/// except that a view whose columns carried a random suffix now answers: the same names with
+/// the random digits replaced by a counter of 5 or more, unique (case-insensitively), and
+/// leaving the names of every other column as SQLite gave them. Returns (statements, views
+/// that answered with a counter suffix, other differences).
+fn deterministic_corpus(corpus: &str) -> (usize, usize, Vec<String>) {
+    let text = base(corpus)
+        .map(|b| fs::read_to_string(b.join(format!("{corpus}.jsonl"))).unwrap_or_default())
+        .unwrap_or_default();
     let split = |n: &str| -> (String, Option<String>) {
         match n.rsplit_once(':') {
             Some((b, d)) if !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()) => {
@@ -409,42 +470,50 @@ fn random_suffix_views() {
             _ => (n.to_string(), None),
         }
     };
-    let mut checked = 0;
+    let (mut statements, mut suffixed, mut other) = (0, 0, Vec::new());
     for line in text.lines() {
         let Ok(d) = serde_json::from_str::<J>(line) else {
             continue;
         };
         let name = d.get("db").and_then(J::as_str).unwrap_or("");
-        let Ok(db) = open("views5", name) else {
+        let (Ok(model), Ok(det)) = (open(corpus, name), open_deterministic(corpus, name)) else {
             continue;
         };
         for q in d.get("q").and_then(J::as_array).into_iter().flatten() {
-            if q.get("k").and_then(J::as_str) != Some("x") {
-                continue;
-            }
-            let arg = q
+            let kind = q.get("k").and_then(J::as_str).unwrap_or("");
+            let args: Vec<String> = q
                 .get("a")
                 .and_then(J::as_array)
-                .and_then(|a| a.first())
-                .and_then(J::as_str)
-                .unwrap_or("");
-            let sql = format!("PRAGMA table_xinfo(`{arg}`)");
-            let default = db.query(&sql, &[]);
-            let Err(Error::Unsupported(why)) = &default else {
+                .into_iter()
+                .flatten()
+                .filter_map(|a| a.as_str().map(str::to_string))
+                .collect();
+            let Some((sql, params)) = statement(kind, &args) else {
                 continue;
             };
-            if !why.contains("random suffix") {
+            statements += 1;
+            let params: Vec<&str> = params.iter().map(String::as_str).collect();
+            let want = model.query(&sql, &params);
+            let got = det.query(&sql, &params);
+            let ctx = format!("{corpus}/{name}: {kind} {args:?}");
+            match &want {
+                Err(Error::Unsupported(why)) if why.contains("random suffix") => {}
+                _ => {
+                    if want != got {
+                        other.push(format!("{ctx}: model {want:?}, deterministic {got:?}"));
+                    }
+                    continue;
+                }
+            }
+            let Ok(got) = got else {
+                other.push(format!("{ctx}: deterministic mode failed: {got:?}"));
+                continue;
+            };
+            if kind != "x" {
+                // `p` (pk columns) of a view has no rows.
                 continue;
             }
-            db.set_deterministic_suffixes(true);
-            let got = db.query(&sql, &[]);
-            db.set_deterministic_suffixes(false);
-            assert!(
-                got.is_ok(),
-                "{name} {arg}: deterministic mode failed: {got:?}"
-            );
-            let Ok(got) = got else { continue };
-            let want: Vec<&str> = q
+            let wanted: Vec<&str> = q
                 .get("r")
                 .and_then(J::as_array)
                 .into_iter()
@@ -459,23 +528,230 @@ fn random_suffix_views() {
                     _ => String::new(),
                 })
                 .collect();
-            assert_eq!(want.len(), have.len(), "{name} {arg}");
-            for (w, h) in want.iter().zip(&have) {
+            if wanted.len() != have.len() {
+                other.push(format!("{ctx}: {wanted:?} vs {have:?}"));
+                continue;
+            }
+            let mut seen = std::collections::HashSet::new();
+            for (w, h) in wanted.iter().zip(&have) {
+                if !seen.insert(h.to_ascii_lowercase()) {
+                    other.push(format!("{ctx}: duplicate name {h}"));
+                }
                 if *w == h {
                     continue;
                 }
                 // Only a random suffix may differ, and ours is the counter.
                 let (wb, ws) = split(w);
                 let (hb, hs) = split(h);
-                assert!(
-                    wb == hb
-                        && ws.is_some_and(|d| d.len() > 1 || d.as_str() > "4")
-                        && hs.is_some_and(|d| d.parse::<u32>().is_ok_and(|v| v >= 5)),
-                    "{name} {arg}: {w} vs {h}"
-                );
+                if !(wb == hb
+                    && ws.is_some_and(|d| d.len() > 1 || d.as_str() > "4")
+                    && hs.is_some_and(|d| d.parse::<u32>().is_ok_and(|v| v >= 5)))
+                {
+                    other.push(format!("{ctx}: {w} vs {h}"));
+                }
             }
-            checked += 1;
+            suffixed += 1;
         }
     }
-    assert!(checked > 0, "no view with a random suffix in views5");
+    (statements, suffixed, other)
+}
+
+#[test]
+fn deterministic_suffix_views5() {
+    let (n, suffixed, other) = deterministic_corpus("views5");
+    eprintln!("views5 deterministic: {n} statements, {suffixed} views with a counter suffix");
+    assert!(suffixed > 0, "no view with a random suffix in views5");
+    assert!(other.is_empty(), "{}", other.join("\n"));
+}
+
+#[test]
+#[ignore = "held-out corpus kept outside the repository (see tests/fixtures/README.md)"]
+fn deterministic_suffix_views6() {
+    if base("views6").is_none() {
+        eprintln!("views6: SQLITE_CATALOG_EXTRA_FIXTURES is not set; skipped");
+        return;
+    }
+    let (n, suffixed, other) = deterministic_corpus("views6");
+    eprintln!("views6 deterministic: {n} statements, {suffixed} views with a counter suffix");
+    assert!(other.is_empty(), "{}", other.join("\n"));
+}
+
+#[test]
+fn suffix_corpus() {
+    // The SQLite model answers every statement of `suffix/` as SQLite did, the views with a
+    // random suffix excepted (Unsupported there).
+    let st = run_corpus("suffix");
+    check("suffix", &st, false);
+    let (_, suffixed, other) = deterministic_corpus("suffix");
+    assert!(
+        suffixed >= 10,
+        "suffix: {suffixed} views with a counter suffix"
+    );
+    // v_ref: `"a:5"` names no column in SQLite (the 6th column is `a:<random>`), so SQLite
+    // reads it as a string literal; with the counter it is the column `a:5`.
+    assert!(
+        other.len() == 1 && other.iter().all(|o| o.contains("v_ref")),
+        "{}",
+        other.join("\n")
+    );
+}
+
+/// (user qualification: collision-free). The deterministic names of the `suffix/`
+/// views, by hand from `sqlite3ColumnsFromExprList` with the draw replaced by the counter
+/// advanced past every name in the result; names before the first draw are SQLite's (see
+/// `suffix.jsonl`).
+#[test]
+fn deterministic_suffix_names() {
+    let db = open_deterministic("suffix", "suffix");
+    assert!(db.is_ok(), "suffix.db: {db:?}");
+    let Ok(db) = db else { return };
+    let names = |v: &str| -> Vec<String> {
+        match db.query(&format!("PRAGMA table_xinfo(`{v}`)"), &[]) {
+            Ok(r) => r
+                .rows
+                .iter()
+                .map(|r| match r.get(1) {
+                    Some(Value::Text(s)) => s.clone(),
+                    _ => String::new(),
+                })
+                .collect(),
+            Err(e) => vec![format!("error: {e}")],
+        }
+    };
+    let many: Vec<String> = std::iter::once("a".to_string())
+        .chain((1..20).map(|i| format!("a:{i}")))
+        .collect();
+    let cases: Vec<(&str, Vec<String>)> = vec![
+        (
+            "v_seven",
+            s(&["a", "a:1", "a:2", "a:3", "a:4", "a:5", "a:6"]),
+        ),
+        // The user's own `a:5` and `a:6` (later in the result) keep their names.
+        (
+            "v_literal",
+            s(&["a", "a:1", "a:2", "a:3", "a:4", "a:7", "a:5", "a:6"]),
+        ),
+        // An earlier `a:5` is stepped over like any assigned name.
+        (
+            "v_literal_first",
+            s(&["a:5", "a", "a:1", "a:2", "a:3", "a:4", "a:6", "a:7"]),
+        ),
+        // `'a:5'` (an expression, named by its text with the quotes) is another name; the
+        // alias `'a:6'` is the name a:6.
+        (
+            "v_quoted",
+            s(&["a", "a:1", "a:2", "a:3", "a:4", "a:5", "'a:5'", "a:6"]),
+        ),
+        // Names compare case-insensitively: `A:5` and `a:6` are taken.
+        (
+            "v_case",
+            s(&["a", "A:1", "a:2", "A:3", "a:4", "A:7", "A:5", "a:6"]),
+        ),
+        ("v_many", many),
+        (
+            "v_two",
+            s(&[
+                "a", "b", "a:1", "b:1", "a:2", "b:2", "a:3", "b:3", "a:4", "b:4", "a:5", "b:6",
+                "a:6", "b:7", "b:5",
+            ]),
+        ),
+        // The fifth `x:1` already draws (x:1..x:4 are taken).
+        (
+            "v_digits",
+            s(&["x:1", "x:2", "x:3", "x:4", "x:5", "x:6", "x:7"]),
+        ),
+        // Propagated through `*` unchanged (the names are already unique).
+        (
+            "v_nested",
+            s(&["a", "a:1", "a:2", "a:3", "a:4", "a:5", "a:6"]),
+        ),
+        (
+            "v_join",
+            s(&[
+                "a", "a:1", "a:2", "a:3", "a:4", "a:5", "a:6", "a:7", "a:8", "a:9", "a:10", "a:11",
+                "a:12", "a:13",
+            ]),
+        ),
+        (
+            "v_sub",
+            s(&["a", "a:1", "a:2", "a:3", "a:4", "a:5", "a:6", "a:7"]),
+        ),
+        ("v_ref", s(&["a:5"])),
+        ("v_ref4", s(&["a:4"])),
+    ];
+    for (v, want) in cases {
+        let got = names(v);
+        assert_eq!(got, want, "{v}");
+        let mut seen = std::collections::HashSet::new();
+        assert!(
+            got.iter().all(|n| seen.insert(n.to_ascii_lowercase())),
+            "{v}: names collide: {got:?}"
+        );
+        // The same on every run and every connection.
+        let again = open_deterministic("suffix", "suffix");
+        let Ok(again) = again else {
+            unreachable!("suffix.db opened above")
+        };
+        let r = again.query(&format!("PRAGMA table_xinfo(`{v}`)"), &[]);
+        assert!(r.is_ok_and(|r| r.rows.len() == got.len()), "{v}");
+    }
+}
+
+/// at SQLite's limit: 2,000 result columns of one name (and of `a`/`A`), named in
+/// well under a second, unique and the same on every run; and SQLite's case folding is ASCII
+/// only (`Ä` and `ä` are two names, as `PRAGMA table_info` of C SQLite shows:
+/// `Ä, ä, Ä:1, Ä:2, Ä:3, Ä:4, Ä:<random>, ä:1`). `suffix/wide.db` was written by C SQLite.
+#[test]
+fn deterministic_suffix_wide() {
+    let open = || open_deterministic("suffix", "wide");
+    let Ok(db) = open() else {
+        unreachable!("suffix/wide.db: {:?}", open().err())
+    };
+    let names = |db: &Database, v: &str| -> Vec<String> {
+        match db.query(&format!("PRAGMA table_xinfo(`{v}`)"), &[]) {
+            Ok(r) => r
+                .rows
+                .iter()
+                .map(|r| match r.get(1) {
+                    Some(Value::Text(s)) => s.clone(),
+                    _ => String::new(),
+                })
+                .collect(),
+            Err(e) => vec![format!("error: {e}")],
+        }
+    };
+    let start = std::time::Instant::now();
+    let wide = names(&db, "v_wide");
+    let want: Vec<String> = std::iter::once("a".to_string())
+        .chain((1..2000).map(|i| format!("a:{i}")))
+        .collect();
+    assert_eq!(wide, want);
+    let case = names(&db, "v_wide_case");
+    let mut seen = std::collections::HashSet::new();
+    assert!(
+        case.len() == 2000 && case.iter().all(|n| seen.insert(n.to_ascii_lowercase())),
+        "v_wide_case: {} names, collisions",
+        case.len()
+    );
+    assert_eq!(
+        case.get(..6),
+        Some(&s(&["a", "A:1", "a:2", "A:3", "a:4", "A:5"])[..])
+    );
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(5),
+        "naming 4,000 columns took {:?}",
+        start.elapsed()
+    );
+    assert_eq!(
+        names(&db, "v_fold"),
+        s(&["Ä", "ä", "Ä:1", "Ä:2", "Ä:3", "Ä:4", "Ä:5", "ä:1"])
+    );
+    let Ok(again) = open() else {
+        unreachable!("opened above")
+    };
+    assert_eq!(names(&again, "v_wide_case"), case);
+}
+
+fn s(v: &[&str]) -> Vec<String> {
+    v.iter().map(|x| (*x).to_string()).collect()
 }

@@ -35,6 +35,7 @@ version = "0.1.0"
 dependencies = [
  "config-rs",
  "datasource-rs",
+ "godiag",
  "goexec",
  "goslog",
  "gostdio",
@@ -49,6 +50,7 @@ dependencies = [
 name = "config-rs"
 version = "0.1.0"
 dependencies = [
+ "godiag",
  "gojson",
  "gosys",
  "goyaml",
@@ -60,15 +62,24 @@ dependencies = [
 name = "datasource-rs"
 version = "0.1.0"
 dependencies = [
+ "godiag",
  "goexec",
  "gosys",
  "schema-rs",
 ]
 
 [[package]]
+name = "godiag"
+version = "0.1.0"
+dependencies = [
+ "regex",
+]
+
+[[package]]
 name = "goexec"
 version = "0.1.0"
 dependencies = [
+ "gojson",
  "gosys",
  "libc",
  "nix",
@@ -104,6 +115,7 @@ dependencies = [
 name = "goyaml"
 version = "0.1.0"
 dependencies = [
+ "godiag",
  "schema-rs",
 ]
 
