@@ -123,9 +123,8 @@ impl Sqlite {
         s: &mut Schema,
         shadow_tables: &mut Vec<String>,
     ) -> Result<()> {
-        // text that is not UTF-8 is carried as escapes (`schema_rs::gostr`) when the
-        // command prints Go's bytes (`allow_go_bytes`); until every command sets it, `Unsupported`
-        // (cross-package: cmd-rs).
+        // text that is not UTF-8 is carried as escapes (`schema_rs::gostr`); every
+        // command prints them as Go's bytes (cmd-rs calls `allow_go_bytes` in all six).
         crate::goscan::reset_go_bytes();
         let r = {
             // The driver's strings carry Go's bytes as escapes (`go_count` counts runes).
@@ -135,12 +134,6 @@ impl Sqlite {
         let saw = crate::goscan::saw_go_bytes()
             || matches!(&r, Err(Error::Go(m)) if schema_rs::gostr::has_escapes(m));
         if saw {
-            if !schema_rs::gostr::go_bytes_allowed() {
-                return Err(Error::Unsupported(
-                    "sqlite-catalog: text that is not valid UTF-8 (this command does not print it as Go's bytes yet)"
-                        .into(),
-                ));
-            }
             s.set_holds_go_bytes(true);
         }
         r
@@ -540,10 +533,15 @@ fn primary_key_columns(db: &Database, table_name: &str) -> Result<Vec<String>> {
     Ok(columns)
 }
 
-/// A name spliced into ``PRAGMA ...(`name`)`` with Go's `fmt.Sprintf`. A backtick or NUL in
-/// it changes the SQL text; `sqlite-catalog` runs the result the way go-sqlite3 does.
-fn ident(name: &str) -> Result<&str> {
-    Ok(name)
+/// A name in ``PRAGMA ...(`name`)``, escaped: Go's
+/// `fmt.Sprintf` splices it unescaped, so a backtick in a crafted name makes go-sqlite3 run the
+/// SQL it carries (writes included); here a backtick is doubled and every name reads its own
+/// object. A NUL still ends the C string SQLite sees, as in Go.
+fn ident(name: &str) -> Result<std::borrow::Cow<'_, str>> {
+    if name.contains('`') {
+        return Ok(std::borrow::Cow::Owned(name.replace('`', "``")));
+    }
+    Ok(std::borrow::Cow::Borrowed(name))
 }
 
 /// Go `convertColumnNullable`.
