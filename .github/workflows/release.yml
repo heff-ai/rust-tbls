@@ -1,0 +1,88 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            archive: tar.gz
+            bin: tbls
+          - target: aarch64-apple-darwin
+            os: macos-14
+            archive: tar.gz
+            bin: tbls
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive: zip
+            bin: tbls.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Build release binary
+        run: cargo build --release -p tbls --target ${{ matrix.target }}
+      - name: Package Unix archive
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          mkdir -p dist/pkg/LICENSES
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" dist/pkg/
+          cp LICENSE NOTICE dist/pkg/
+          cp vendor/graphviz-pure-core-1.2.0/LICENSE dist/pkg/LICENSES/graphviz-pure-core-EPL-2.0.txt
+          cp vendor/graphviz-pure-core-1.2.0/LICENSES/MIT-CORE-MATH.txt dist/pkg/LICENSES/MIT-CORE-MATH.txt
+          cp vendor/libyaml-safer/LICENSE-MIT dist/pkg/LICENSES/libyaml-safer-MIT.txt
+          cp output-gviz-rs/fonts/OFL.txt dist/pkg/LICENSES/Arimo-OFL-1.1.txt
+          tar -C dist/pkg -czf "dist/rust-tbls-${GITHUB_REF_NAME}-${{ matrix.target }}.tar.gz" .
+      - name: Package Windows archive
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/pkg/LICENSES | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.bin }}" dist/pkg/
+          Copy-Item LICENSE, NOTICE dist/pkg/
+          Copy-Item vendor/graphviz-pure-core-1.2.0/LICENSE dist/pkg/LICENSES/graphviz-pure-core-EPL-2.0.txt
+          Copy-Item vendor/graphviz-pure-core-1.2.0/LICENSES/MIT-CORE-MATH.txt dist/pkg/LICENSES/MIT-CORE-MATH.txt
+          Copy-Item vendor/libyaml-safer/LICENSE-MIT dist/pkg/LICENSES/libyaml-safer-MIT.txt
+          Copy-Item output-gviz-rs/fonts/OFL.txt dist/pkg/LICENSES/Arimo-OFL-1.1.txt
+          Compress-Archive -Path dist/pkg/* -DestinationPath "dist/rust-tbls-${env:GITHUB_REF_NAME}-${{ matrix.target }}.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rust-tbls-${{ matrix.target }}
+          path: dist/rust-tbls-*
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: sha256sum rust-tbls-* > checksums.txt
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: dist/*
