@@ -30,7 +30,7 @@ gcpauth = { path = "../crates/gcpauth" }
 gosys = { path = "../crates/gosys" }
 # go-gh config.yml / hosts.yml: yaml.v3 is a Go port of libyaml; this is a pure-Rust
 # port of it (no dependencies, no C).
-libyaml-safer = { path = "vendor/libyaml-safer" }
+libyaml-safer = { path = "../vendor/libyaml-safer" }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

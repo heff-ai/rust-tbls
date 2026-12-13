@@ -1,14 +1,6 @@
 # Vendored crates and their patches
 
-Crates of crates.io that the port patches, wired with `[patch.crates-io]`. Cargo reads
-`[patch]` only from the root manifest of a build, so every manifest that is built as a root
-and reaches the patched crate carries the same entry:
-
-| manifest | why |
-|---|---|
-| `output-gviz-rs/Cargo.toml` | its own builds and tests |
-| `cmd-rs/Cargo.toml` | its own builds and tests (depends on output-gviz-rs) |
-| `app/Cargo.toml` | the `tbls` front door (`[workspace]` root; also what ) |
+Crates from crates.io that `rust-tbls` vendors and patches. `graphviz-pure-core` is wired via `[patch.crates-io]` in the root workspace `Cargo.toml`; `tlskit` and `libyaml-safer` are wired via path dependencies.
 
 A build without the entry does not compile (`graphviz_pure_core::font::with_text_measurer`
 is missing in the crates.io release), so a root that misses it fails loudly instead of
@@ -127,10 +119,7 @@ Diff (against the crates.io release):
  #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 ```
 
-Upstream: a feature request for an equivalent public API (ideally a full text-layout
-hook returning width, height and baseline offsets, like C's `gvtextlayout` plugin) is
-drafted in `rust/research/graphviz-pure-review.md`, section "er.font measured layout".
-When a release has it, drop this vendored copy and the three `[patch]` entries.
+Upstream: when an upstream release adds a pluggable text-layout hook, this vendored copy and its `[patch.crates-io]` entry can be dropped.
 
 ## tlskit 0.1.0 (Apache-2.0)
 
@@ -544,3 +533,12 @@ Diff (against the state after patches 1 and 2, line ends normalized):
              // ClientECDiffieHellmanPublic: ECPoint public<1..2^8-1> (RFC 4492 section 5.7). The premaster secret is
              // the x coordinate at full field length, leading zeros kept (RFC 4492 section 5.10).
 ```
+
+## libyaml-safer 0.3.0 (MIT)
+
+Upstream: https://github.com/simonask/libyaml-safer (version 0.3.0, MIT license; derived from `unsafe-libyaml` by David Tolnay and `libyaml` by Kirill Simonov).
+Wired via path dependency in `datasource-github-rs/Cargo.toml` (`libyaml-safer = { path = "../vendor/libyaml-safer" }`).
+
+### 1. Scanner parity patches (`src/scanner.rs`)
+
+Local patches marked `[tbls]` in `src/scanner.rs` address token lookahead, lazy simple-key checks, and EOF/flow-tag edge cases needed for YAML v3 compatibility in `datasource-github-rs`.
