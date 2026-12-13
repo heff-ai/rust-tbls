@@ -1,0 +1,29 @@
+app_name: rust-tbls
+
+steps:
+  rust:
+    template: rust-install
+
+  build:
+    template: cargo-build
+    depends_on:
+      - rust
+    check:
+      type: change
+      target: Cargo.lock
+
+  audit:
+    template: rust-artifact-audit
+    depends_on:
+      - build
+
+workflows:
+  default:
+    steps:
+      - rust
+      - build
+  audit:
+    steps:
+      - rust
+      - build
+      - audit
