@@ -253,10 +253,33 @@ type H2Pool = Arc<Mutex<HashMap<String, Vec<(H2Conn, Instant)>>>>;
 
 static UNSOLICITED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// `persistConn.readLoopPeekFailLocked`: bytes waiting on a connection that goes idle are
+/// logged with the standard logger (`log.Printf`, `LstdFlags`: local date and time) unless
+/// they start an `HTTP/1.x 408` answer (closed silently). The peek succeeded, so `err=<nil>`;
+/// Go's 4096-byte read buffer bounds what it can show.
+fn log_unsolicited(buf: &[u8]) {
+    let buf = buf.get(..4096).unwrap_or(buf);
+    if buf.len() >= 12 && buf.starts_with(b"HTTP/1.") && buf.get(9..12) == Some(b"408") {
+        return;
+    }
+    let Ok(q) = go_quote_bytes(buf) else { return };
+    let (secs, _) = crate::gotime::now();
+    let t = secs + i64::from(crate::gotime::local_offset(secs).unwrap_or(0));
+    let (y, m, d) = crate::gotime::civil_from_days(t.div_euclid(86_400));
+    let r = t.rem_euclid(86_400);
+    let line = format!(
+        "{y:04}/{m:02}/{d:02} {:02}:{:02}:{:02} Unsolicited response received on idle HTTP channel starting with {q}; err=<nil>\n",
+        r / 3600,
+        r % 3600 / 60,
+        r % 60
+    );
+    gostdio::print(gostdio::Stream::Stderr, line.as_bytes());
+}
+
 /// Whether, in this process, an HTTP/1.x connection went idle with bytes already waiting
 /// after its response: Go's `persistConn.readLoop` then writes `Unsolicited response
-/// received on idle HTTP channel starting with ...` to the standard logger (stderr), which
-/// is not reproduced. Callers that must match Go's stderr decline when this is set.
+/// received on idle HTTP channel starting with ...` to the standard logger (stderr), as
+/// [`log_unsolicited`] does.
 pub fn unsolicited_response_seen() -> bool {
     UNSOLICITED.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -353,7 +376,13 @@ struct PConn {
     pos: usize,
     reused: bool,
     key: String,
+    /// `persistConn.readLimit`: bytes the connection may still read while a response head
+    /// is parsed (`MaxResponseHeaderBytes`); `None` outside a response head.
+    read_limit: Option<usize>,
 }
+
+/// `Transport.MaxResponseHeaderBytes`' default (`10 << 20`).
+const MAX_RESPONSE_HEADER_BYTES: usize = 10 << 20;
 
 impl std::fmt::Debug for PConn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -380,12 +409,25 @@ impl PConn {
             self.pos = 0;
         }
         let mut chunk = [0u8; 4096];
+        // persistConn.Read: a read limit that is used up ends the read.
+        let want = match self.read_limit {
+            Some(0) => {
+                return Err(RErr::Go(Error::Go(format!(
+                    "read limit of {MAX_RESPONSE_HEADER_BYTES} bytes exhausted"
+                ))));
+            }
+            Some(n) => n.min(chunk.len()),
+            None => chunk.len(),
+        };
         loop {
-            match self.sock.read(&mut chunk) {
+            match self.sock.read(chunk.get_mut(..want).unwrap_or_default()) {
                 Ok(0) => return Ok(0),
                 Ok(n) => {
                     self.buf
                         .extend_from_slice(chunk.get(..n).unwrap_or_default());
+                    if let Some(l) = self.read_limit.as_mut() {
+                        *l = l.saturating_sub(n);
+                    }
                     return Ok(n);
                 }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
@@ -397,8 +439,15 @@ impl PConn {
     /// `bufio.Reader.ReadLine` as textproto uses it: a line without `\n`/`\r\n`; at EOF a
     /// partial line is returned first, then `Eof`.
     fn read_line(&mut self) -> std::result::Result<Vec<u8>, RErr> {
+        // Bytes already searched for the line end (a long line is scanned once).
+        let mut from = 0usize;
         loop {
-            if let Some(i) = self.buffered().iter().position(|&c| c == b'\n') {
+            if let Some(i) = self
+                .buffered()
+                .get(from..)
+                .and_then(|b| b.iter().position(|&c| c == b'\n'))
+                .map(|i| i + from)
+            {
                 let mut line = self.buffered().get(..i).unwrap_or_default().to_vec();
                 self.pos += i + 1;
                 if line.last() == Some(&b'\r') {
@@ -406,6 +455,7 @@ impl PConn {
                 }
                 return Ok(line);
             }
+            from = self.buffered().len();
             if self.fill()? == 0 {
                 if self.buffered().is_empty() {
                     return Err(RErr::Eof);
@@ -852,13 +902,15 @@ impl Body {
         // persistConn.readLoop: bytes already waiting on a connection that goes idle are
         // logged (`Unsolicited response received on idle HTTP channel ...`) and the
         // connection closed; the log is not reproduced, only noted.
-        if self
+        if let Some(buf) = self
             .inner
             .conn
             .as_ref()
-            .is_some_and(|c| !c.buffered().is_empty())
+            .map(|c| c.buffered())
+            .filter(|b| !b.is_empty())
         {
             UNSOLICITED.store(true, std::sync::atomic::Ordering::Relaxed);
+            log_unsolicited(buf);
             self.inner.conn = None;
             return;
         }
@@ -973,8 +1025,8 @@ fn crc32(data: &[u8]) -> u32 {
 }
 
 /// `gzip.NewReader` + `io.ReadAll` (multistream) over `data`: the decoded bytes, or Go's
-/// error text (`gzip: invalid header`, `gzip: invalid checksum`, `unexpected EOF`; corrupt
-/// deflate data declines).
+/// error text (`gzip: invalid header`, `gzip: invalid checksum`, `unexpected EOF`, `flate:
+/// corrupt input before offset N`).
 pub fn gunzip_bytes(data: &[u8]) -> Result<Vec<u8>> {
     match gunzip(data, None) {
         (d, None) => Ok(d),
@@ -1114,7 +1166,8 @@ fn gunzip_into(
     }
 }
 
-/// `readMIMEHeader` (no size limits besides Go's 10 MB response header cap, declined).
+/// `readMIMEHeader` (no size limits of its own; the transport's `MaxResponseHeaderBytes` is
+/// [`PConn::read_limit`]).
 fn read_mime_header(conn: &mut PConn) -> std::result::Result<Header, RErr> {
     let mut h = Header::new();
     if let Some(c) = conn.peek_byte()?
@@ -1878,6 +1931,7 @@ impl Transport {
                 pos: 0,
                 reused: false,
                 key: cm.key(),
+                read_limit: None,
             };
         }
         Ok(Dialed::H1(pc))
@@ -1955,6 +2009,7 @@ impl Transport {
             pos: 0,
             reused: false,
             key: cm.key(),
+            read_limit: None,
         };
         if cm.is_http_proxy() && cm.target_scheme == "https" {
             self.connect_tunnel(&mut pc, cm, deadline)
@@ -2298,19 +2353,27 @@ impl Transport {
         } else {
             req.method.as_str()
         };
+        // readLoop: the response head (1xx answers included) may read at most
+        // MaxResponseHeaderBytes from the connection.
+        pc.read_limit = Some(MAX_RESPONSE_HEADER_BYTES);
         let (mut resp, framing) = loop {
             // mapRoundTripError: the read loop closed the connection, which is broken.
+            let exhausted = |pc: &PConn| pc.read_limit == Some(0);
             let (resp, framing) = read_response(&mut pc, method).map_err(|e| {
                 if rht_fired() {
                     return rht_err();
                 }
-                fatal(
+                let e = if exhausted(&pc) {
+                    Error::Go(format!(
+                        "net/http: server response headers exceeded {MAX_RESPONSE_HEADER_BYTES} bytes; aborted"
+                    ))
+                } else {
                     match e {
                         RErr::Eof => Error::Go("unexpected EOF".into()),
                         RErr::Go(e) => e,
                     }
-                    .wrap("net/http: HTTP/1.x transport connection broken: "),
-                )
+                };
+                fatal(e.wrap("net/http: HTTP/1.x transport connection broken: "))
             })?;
             // `100 Continue` releases a held body.
             if resp.status_code == 100 && body_pending {
@@ -2326,6 +2389,8 @@ impl Transport {
             }
             break (resp, framing);
         };
+        // pc.readLimit = maxInt64: no limit for response bodies.
+        pc.read_limit = None;
         // 101 Switching Protocols: the body is the connection itself (`readWriteCloserBody`:
         // the buffered bytes, then whatever the peer sends until it closes); it is never
         // pooled. A final answer before a held body was sent also ends the connection.
@@ -2736,7 +2801,8 @@ impl Transport {
             && req.header.values("Accept-Encoding").is_empty()
             && req.header.values("Range").is_empty()
             && !is_head;
-        let hreq = h2_request(req, requested_gzip).map_err(fatal)?;
+        // writeRequest: `fmt.Errorf("http2: %w", err)` around encodeRequestHeaders' errors.
+        let hreq = h2_request(req, requested_gzip).map_err(|e| fatal(e.wrap("http2: ")))?;
         let sock_timeout = |c: &H2Conn, until: Option<Instant>| {
             let t = until.map(|d| {
                 d.saturating_duration_since(Instant::now())

@@ -2,6 +2,12 @@
 //! catalog statements the tbls SQLite driver sends exactly as SQLite 3.54.1 (the SQLite of
 //! tbls' Go build, mattn/go-sqlite3 v1.14.53) answers them.
 //!
+//! The reader never writes. [`write`] computes the pages SQLite writes for the open-time
+//! pragmas the user asks for (`auto_vacuum`, `journal_mode` into or out of WAL, a new
+//! database's page 1, the full auto-vacuum at commit); the driver writes them (
+//! point 3). `pragma_integrity_check` includes the fts3/fts4/fts5 `xIntegrity` checks
+//! (`ftsck`).
+//!
 //! It is not an SQL engine. It reads `sqlite_schema`, rebuilds the in-memory schema the way
 //! SQLite does when it loads a database (a port of the parser and build.c), and answers:
 //!
@@ -79,6 +85,7 @@
 mod ast;
 mod eval;
 mod file;
+mod ftsck;
 mod functions;
 mod gostmt;
 mod integrity;
@@ -90,12 +97,13 @@ mod sqlhash;
 pub mod text;
 mod token;
 mod vtab;
+pub mod write;
 
 use std::collections::HashMap;
 use std::fmt;
 use std::path::Path;
 
-pub use file::{MasterRow, Value, super_journal_name};
+pub use file::{MasterRow, Value, WalFrames, super_journal_name, wal_frames};
 
 use file::Pager;
 use schema::{Column, IDX_APPDEF, IDX_PK, IDX_UNIQUE, Schema, TabKind, Table};
@@ -127,6 +135,13 @@ fn on_deep_stack<T: Send>(f: impl FnOnce() -> Result<T> + Send) -> Result<T> {
 /// rollback with the file SQLite itself rolled back (D10).
 pub fn rolled_back_image(path: impl AsRef<Path>) -> Result<Vec<u8>> {
     Pager::open(path.as_ref(), OpenOptions::default())?.file_image()
+}
+
+/// The bytes SQLite's `pager_playback` leaves in a database file whose content is `db` when
+/// `journal` (its `-journal`) is hot, computed in memory (the caller writes them: a
+/// connection that must write first rolls the hot journal back, ).
+pub fn rolled_back_image_of(db: Vec<u8>, journal: Vec<u8>) -> Result<Vec<u8>> {
+    Pager::from_images(db, None, Some(journal))?.file_image()
 }
 
 /// `column = ?` with a bound text parameter: byte equality in a UTF-8 database; in a UTF-16

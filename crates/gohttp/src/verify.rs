@@ -1,7 +1,7 @@
 //! Go's `x509.Certificate.Verify` (`verify.go`, Go 1.27.3) for TLS server certificates:
 //! system roots, leaf validity, `VerifyHostname`, `buildChains` with Go's candidate order and
-//! hint errors, extended key usage, distrusted SPKI hashes. Name constraints and certificate
-//! policy constraints are not evaluated: a candidate chain that needs them declines.
+//! hint errors, extended key usage, distrusted SPKI hashes, name constraints
+//! (`src/constraints.rs`) and certificate policies (`src/policies.rs`).
 
 use std::sync::Arc;
 
@@ -45,7 +45,7 @@ const DISTRUSTED_SPKI_HASHES: &[&str] = &[
     "92c063d67e8f14db71d288e11266ffdaf69cbf115f7bab14f3bc2f68d25e0e30",
 ];
 
-/// An error inside chain building: a Go error text, or a decline.
+/// An error inside chain building: a Go error text (`Unsupported` is never produced).
 #[derive(Debug, Clone)]
 enum VErr {
     Go(String),
@@ -444,6 +444,7 @@ fn signature_algorithm(alg: &[u8]) -> (PublicKeyAlgorithm, SigHash) {
     const ECDSA_SHA2: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03];
     const ECDSA_SHA1: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x01];
     const ED25519: &[u8] = &[0x2b, 0x65, 0x70];
+    const MLDSA: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03];
     let oid = match alg {
         [0x06, len, rest @ ..] => rest.get(..usize::from(*len)).unwrap_or_default(),
         _ => &[],
@@ -468,6 +469,12 @@ fn signature_algorithm(alg: &[u8]) -> (PublicKeyAlgorithm, SigHash) {
     if oid == ED25519 {
         return (PublicKeyAlgorithm::Ed25519, SigHash::Ok);
     }
+    // ML-DSA-44/65/87 (Go 1.27): the parameters must be absent.
+    if let Some([0x11..=0x13]) = oid.strip_prefix(MLDSA)
+        && alg.len() == oid.len() + 2
+    {
+        return (PublicKeyAlgorithm::MlDsa, SigHash::Ok);
+    }
     (PublicKeyAlgorithm::Unknown, SigHash::Unknown)
 }
 
@@ -485,7 +492,7 @@ pub(crate) fn check_signature_from_text(
 }
 
 /// `c.CheckSignatureFrom(parent)`: `Ok(Ok(()))` valid, `Ok(Err(go text))` invalid,
-/// `Err` decline.
+/// `Err` an error passed on from the signature check.
 fn check_signature_from(
     c: &Certificate,
     parent: &Certificate,
@@ -527,6 +534,7 @@ fn check_signature_from(
         PublicKeyAlgorithm::Ed25519 => (PublicKeyAlgorithm::Ed25519, "ed25519.PublicKey"),
         PublicKeyAlgorithm::Dsa => (PublicKeyAlgorithm::Dsa, "*dsa.PublicKey"),
         PublicKeyAlgorithm::X25519 => (PublicKeyAlgorithm::X25519, "*ecdh.PublicKey"),
+        PublicKeyAlgorithm::MlDsa => (PublicKeyAlgorithm::MlDsa, "*mldsa.PublicKey"),
         // Checked above (Go: algorithm unimplemented).
         PublicKeyAlgorithm::Unknown => {
             return Ok(Err(
@@ -663,8 +671,9 @@ pub fn verify_hostname(c: &Certificate, h: &str) -> Result<()> {
     } else {
         h
     };
-    // `net.ParseIP` rejects a zone: such a name is matched as a host name below.
-    if let Some((ip, _)) = gonet::ip::parse_addr(candidate_ip).filter(|(_, z)| z.is_empty()) {
+    // Go 1.27 parses with `netip.ParseAddr` (scoped IPv6 addresses allowed) and compares
+    // the address without its zone.
+    if let Some((ip, _)) = gonet::ip::parse_addr(candidate_ip) {
         if c.ip_addresses.iter().any(|a| a.to16() == ip.to16()) {
             return Ok(());
         }
