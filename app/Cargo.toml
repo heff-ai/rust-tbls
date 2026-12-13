@@ -1,0 +1,15 @@
+[package]
+name = "tbls"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "tbls in pure Rust: a standalone binary"
+
+[[bin]]
+name = "tbls"
+path = "src/main.rs"
+
+[dependencies]
+clap = "4"
+
+[workspace]
