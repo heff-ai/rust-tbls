@@ -1,0 +1,62 @@
+rust-tbls
+Copyright 2026 Heff AI
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Upstream Attribution
+--------------------
+
+rust-tbls is an independently maintained Rust implementation originating from
+tbls (https://github.com/k1LoW/tbls), created by Ken'ichiro Oyama (k1LoW) and
+contributors, licensed under the MIT License. Initial compatibility was
+established against k1LoW/tbls commit 96cf3c7b5583dd3ec27f93ccde3e4902a0669c12
+(2026-12-10).
+
+Test fixtures derived from upstream tbls testdata and sample schemas remain
+subject to the upstream MIT License.
+
+Embedded Fonts
+--------------
+
+1. Arimo (output-gviz-rs/fonts/Arimo-Regular.ttf, Arimo-Bold.ttf)
+   - Copyright 2026 The Arimo Project Authors
+   - License: SIL Open Font License, Version 1.1 (OFL-1.1)
+   - Full license text: output-gviz-rs/fonts/OFL.txt (and
+     LICENSES/Arimo-OFL-1.1.txt in binary release archives).
+
+Vendored Third-Party Crates
+---------------------------
+
+1. graphviz-pure-core 1.2.0 (vendor/graphviz-pure-core-1.2.0/)
+   - Upstream: https://github.com/graphviz-pure/graphviz-pure
+     (commit 234fc35f116bceca2c34579879a6e6893112ccf8)
+   - License: Eclipse Public License 2.0 (EPL-2.0) AND MIT
+   - Notices: Derivative work of Graphviz 16.1.0 (Copyright AT&T Corp. and
+     the Graphviz authors, EPL-2.0). Includes CORE-MATH binary64 pow
+     (Copyright Tom Hubrecht and Paul Zimmermann, CERN and Inria, MIT).
+   - Local modifications: Pluggable TextMeasurer hook in src/font.rs
+     (documented in vendor/PATCHES.md).
+   - Source code availability (EPL-2.0 Section 3.1): Source code for
+     graphviz-pure-core, including all local modifications, is available under
+     EPL-2.0 at https://github.com/heff-ai/rust-tbls
+     (vendor/graphviz-pure-core-1.2.0/). Full license texts are included in
+     vendor/graphviz-pure-core-1.2.0/LICENSE and
+     vendor/graphviz-pure-core-1.2.0/LICENSES/MIT-CORE-MATH.txt (and in
+     LICENSES/ in binary release archives).
+
+2. tlskit 0.1.0 (vendor/tlskit/)
+   - Upstream: https://github.com/b1tninja-labs/tlskit
+     (commit 4a7f00160d7e59eb0664a8a51d4092bc2cda6219)
+   - License: Apache License 2.0 (Apache-2.0)
+   - Local modifications: TLS 1.0/1.1 client certificates, TLS 1.3 ML-DSA
+     client signatures, and TLS 1.0/1.1 secp521r1 ECDHE/ECDSA (marked in
+     source and documented in vendor/PATCHES.md per Apache-2.0 Section 4(b)).
+
+3. libyaml-safer 0.3.0 (vendor/libyaml-safer/)
+   - Upstream: https://github.com/simonask/libyaml-safer
+   - License: MIT License (derived from unsafe-libyaml by David Tolnay and
+     libyaml by Kirill Simonov and contributors; full license text in
+     vendor/libyaml-safer/LICENSE-MIT and LICENSES/libyaml-safer-MIT.txt in
+     binary release archives).
+   - Local modifications: Scanner compatibility patches marked [tbls] in
+     src/scanner.rs (documented in vendor/PATCHES.md).
