@@ -39,7 +39,7 @@ fn main() -> ExitCode {
         }
     }
     if let Some(first) = argv.first_mut() {
-        *first = "tbls".to_string();
+        *first = "rtbls".to_string();
     }
     match cobra_rs::answer(&argv, &Env::from_process(), &mut JsonOnlyLoader) {
         Outcome::Done(d) => print(&d),

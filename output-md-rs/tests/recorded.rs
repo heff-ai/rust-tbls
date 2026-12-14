@@ -429,11 +429,11 @@ fn diff_matches_recorded() {
             }
             i += 1;
         }
-        let env_dsn = e["env"]["TBLS_DSN"].as_str();
+        let env_dsn = e["env"]["RTBLS_DSN"].as_str();
         let (dsn, doc_path) = match (pos.as_slice(), env_dsn) {
             ([dsn, doc], _) => (*dsn, *doc),
             ([doc], Some(dsn)) => (dsn, *doc),
-            ([], Some(dsn)) => match e["env"]["TBLS_DOC_PATH"].as_str() {
+            ([], Some(dsn)) => match e["env"]["RTBLS_DOC_PATH"].as_str() {
                 Some(doc) => (dsn, doc),
                 None => continue,
             },

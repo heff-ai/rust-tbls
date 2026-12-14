@@ -266,7 +266,7 @@ mod tests {
 
     #[test]
     fn env_var() {
-        assert_eq!(active_help_env_var("tbls"), "TBLS_ACTIVE_HELP");
+        assert_eq!(active_help_env_var("rtbls"), "RTBLS_ACTIVE_HELP");
         assert_eq!(active_help_env_var("my-cli.x"), "MY_CLI_X_ACTIVE_HELP");
     }
 }

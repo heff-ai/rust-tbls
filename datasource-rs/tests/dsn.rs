@@ -204,7 +204,7 @@ impl Tally {
 /// Run an external driver as `AnalyzeWithExtDriver` does and return what Go returns.
 fn run_ext(bin: &str, url: &str) -> Result<Value, Error> {
     let out = Command::new(bin)
-        .env("TBLS_DSN", url)
+        .env("RTBLS_DSN", url)
         .output()
         .map_err(|e| Error::Unsupported(e.to_string()))?;
     if !out.status.success() {

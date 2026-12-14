@@ -75,7 +75,7 @@ fn test_duplicate_config_file() {
     let mut config = Config::default();
     config.set_root(testdata("config"));
     let got = config.load_config_file_with_env("", &no_env);
-    let want = "duplicate config file [.tbls.yml, tbls.yml, .tbls.yaml, tbls.yaml]";
+    let want = "duplicate config file [.rtbls.yml, rtbls.yml, .rtbls.yaml, rtbls.yaml]";
     assert_eq!(got.map_err(|e| e.to_string()), Err(want.to_string()));
 }
 
@@ -519,7 +519,7 @@ fn test_check_version() {
             "1.42.3",
             "1.42.4",
             Some(
-                "the required tbls version for the configuration is '1.42.4'. however, the running tbls version is '1.42.3'",
+                "the required rtbls version for the configuration is '1.42.4'. however, the running rtbls version is '1.42.3'",
             ),
         ),
     ];

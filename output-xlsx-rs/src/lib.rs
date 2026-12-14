@@ -460,7 +460,7 @@ fn temp_files(
     // os.CreateTemp("", "tbls.xlsx").
     let mut ids = TempNames::new();
     for _ in 0..10_000 {
-        let name = format!("tbls.xlsx{}", ids.next());
+        let name = format!("rtbls.xlsx{}", ids.next());
         let p = dir.join(&name);
         match create(&p) {
             Ok(mut f) => {
@@ -564,7 +564,7 @@ mod tests {
         assert_eq!(seen.len(), 2);
         for p in &seen {
             let n = p.file_name().expect("name").to_string_lossy().to_string();
-            let digits = n.strip_prefix("tbls.xlsx").expect("prefix");
+            let digits = n.strip_prefix("rtbls.xlsx").expect("prefix");
             assert!(
                 !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()),
                 "{n}"

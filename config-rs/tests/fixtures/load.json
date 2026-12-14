@@ -83459,7 +83459,7 @@
    }
   },
   "load": {
-   "error": "the required tbls version for the configuration is '< 1.0'. however, the running tbls version is '1.97.1'"
+   "error": "the required rtbls version for the configuration is '< 1.0'. however, the running rtbls version is '1.97.1'"
   }
  },
  {
@@ -84811,7 +84811,7 @@
    }
   },
   "load": {
-   "error": "the required tbls version for the configuration is '> 1.97.1 || < 0.1'. however, the running tbls version is '1.97.1'"
+   "error": "the required rtbls version for the configuration is '> 1.97.1 || < 0.1'. however, the running rtbls version is '1.97.1'"
   }
  },
  {
@@ -84951,7 +84951,7 @@
    }
   },
   "load": {
-   "error": "the required tbls version for the configuration is '= 2'. however, the running tbls version is '1.97.1'"
+   "error": "the required rtbls version for the configuration is '= 2'. however, the running rtbls version is '1.97.1'"
   }
  },
  {
@@ -85627,7 +85627,7 @@
    }
   },
   "load": {
-   "error": "the required tbls version for the configuration is '1.97.1-rc1'. however, the running tbls version is '1.97.1'"
+   "error": "the required rtbls version for the configuration is '1.97.1-rc1'. however, the running rtbls version is '1.97.1'"
   }
  },
  {
@@ -86035,7 +86035,7 @@
    }
   },
   "load": {
-   "error": "the required tbls version for the configuration is '!= 1.97.1'. however, the running tbls version is '1.97.1'"
+   "error": "the required rtbls version for the configuration is '!= 1.97.1'. however, the running rtbls version is '1.97.1'"
   }
  },
  {
@@ -113985,8 +113985,8 @@
   "id": "environ_dsn",
   "yaml": "dsn: a://b\ndocPath: x\n",
   "env": {
-   "TBLS_DSN": "my://env/db",
-   "TBLS_DOC_PATH": "env/doc"
+   "RTBLS_DSN": "my://env/db",
+   "RTBLS_DOC_PATH": "env/doc"
   },
   "unsupported": false,
   "loadconfig": {
@@ -114256,7 +114256,7 @@
   "id": "environ_dsn_only",
   "yaml": "name: n\n",
   "env": {
-   "TBLS_DSN": "my://env/db"
+   "RTBLS_DSN": "my://env/db"
   },
   "unsupported": false,
   "loadconfig": {

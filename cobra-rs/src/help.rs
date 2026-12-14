@@ -94,7 +94,7 @@ pub fn usage_string(cmd: &Command) -> String {
     let mut out = String::from("Usage:");
     // Every tbls command is runnable.
     let ul = use_line(cmd);
-    if ul != "tbls [flags]" {
+    if ul != "rtbls [flags]" {
         out.push_str("\n  ");
         out.push_str(&ul);
     }

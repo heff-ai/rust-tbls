@@ -705,8 +705,8 @@
    "-f"
   ],
   "env": {
-   "TBLS_DOC_PATH": "out/env_mysql56",
-   "TBLS_DSN": "my://root:mypass@localhost:33306/testdb"
+   "RTBLS_DOC_PATH": "out/env_mysql56",
+   "RTBLS_DSN": "my://root:mypass@localhost:33306/testdb"
   },
   "config_path": "testdata/test_tbls.yml",
   "doc_path": "out/env_mysql56",

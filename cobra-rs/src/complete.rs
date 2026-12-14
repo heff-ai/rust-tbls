@@ -354,7 +354,7 @@ fn ext_sub_cmds(path: &[u8]) -> Vec<Vec<u8>> {
             let name = e.file_name().as_bytes().to_vec();
             #[cfg(not(unix))]
             let name = e.file_name().to_string_lossy().into_owned().into_bytes();
-            if !name.starts_with(b"tbls-") || name.starts_with(b"tbls-driver-") {
+            if !name.starts_with(b"rtbls-") || name.starts_with(b"rtbls-driver-") {
                 continue;
             }
             // e.Info() is an lstat.

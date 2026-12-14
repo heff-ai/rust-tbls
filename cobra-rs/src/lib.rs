@@ -246,7 +246,7 @@ pub fn answer_os(argv: &[std::ffi::OsString], env: &Env, loader: &mut dyn Schema
         |b: &[u8]| std::str::from_utf8(b).is_err() || config_rs::argbytes::bytes_hold_escapes(b);
     let words: Vec<Vec<u8>> = argv.iter().map(|a| os_bytes(a)).collect();
     let escaped = words.iter().any(|w| needs(w))
-        || ["TBLS_DSN", "TBLS_DOC_PATH"]
+        || ["RTBLS_DSN", "RTBLS_DOC_PATH"]
             .iter()
             .any(|k| std::env::var_os(k).is_some_and(|v| needs(&os_bytes(&v))))
         || ::gosys::filepath::getwd().is_ok_and(|d| needs(&d));

@@ -1,7 +1,7 @@
-tbls is a CI-Friendly tool for document a database, written in Go.
+rtbls is a CI-friendly tool for documenting a database, written in Rust.
 
 Usage:
-  tbls [command]
+  rtbls [command]
 
 Available Commands:
   completion  output shell completion code
@@ -12,12 +12,12 @@ Available Commands:
   lint        check database document
   ls          list schema resources
   out         analyzes a database and output
-  version     print tbls version
+  version     print rtbls version
 
 Flags:
   -c, --config string   config file path
       --dsn string      data source name
-  -h, --help            help for tbls
+  -h, --help            help for rtbls
       --when string     command execute condition
 
-Use "tbls [command] --help" for more information about a command.
+Use "rtbls [command] --help" for more information about a command.

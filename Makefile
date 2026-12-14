@@ -17,10 +17,10 @@ test:
 check: fmt-check clippy test
 
 build:
-	$(CARGO_WRAPPER) cargo build -p tbls
+	$(CARGO_WRAPPER) cargo build -p rtbls
 
 release:
-	$(CARGO_WRAPPER) cargo build --release -p tbls
+	$(CARGO_WRAPPER) cargo build --release -p rtbls
 
 actionlint:
 	actionlint .github/workflows/*.yml

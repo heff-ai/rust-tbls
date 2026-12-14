@@ -164,12 +164,12 @@ fn path_with_replacement_character() {
         std::env::temp_dir().join(format!("cobra-rs-complete-fffd-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     for (dir, want) in [
-        (&b"u\xef\xbf\xbd"[..], Some(&b"zz\ttbls-zz\n:4\n"[..])),
-        (&b"u\xff"[..], Some(&b"zz\ttbls-zz\n:4\n"[..])),
+        (&b"u\xef\xbf\xbd"[..], Some(&b"zz\trtbls-zz\n:4\n"[..])),
+        (&b"u\xff"[..], Some(&b"zz\trtbls-zz\n:4\n"[..])),
     ] {
         let d = base.join(OsStr::from_bytes(dir));
         std::fs::create_dir_all(&d).unwrap();
-        let p = d.join("tbls-zz");
+        let p = d.join("rtbls-zz");
         std::fs::write(&p, "#!/bin/sh\nprintf 'x\\n:4\\n'\n").unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut path = d.as_os_str().as_bytes().to_vec();
