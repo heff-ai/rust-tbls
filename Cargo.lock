@@ -747,6 +747,7 @@ dependencies = [
  "datasource-rs",
  "godiag",
  "gohttp",
+ "gonet",
  "rustls",
  "rustls-rustcrypto",
  "schema-rs",

@@ -138,11 +138,11 @@ fn is_escape(c: char) -> bool {
     u32::from(c) >= ESC_BASE
 }
 
-#[cfg(test)]
+// The only test needs non-UTF-8 OS strings, which only unix builds from raw bytes.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn non_utf8_values_keep_their_bytes_for_paths() {
         use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};

@@ -187,6 +187,16 @@ fn aws_cases() {
         .filter(|l| !l.is_empty())
         .collect();
     let only = std::env::var("TBLS_DDB_CASE").ok();
+    // Cases that dial `localhost` (an endpoint nothing listens on) fail with the address Go's
+    // resolver lists first, so Go's text depends on the host it runs on. The expected texts
+    // were recorded where `localhost` is `127.0.0.1` only; where the host also maps it to `::1`
+    // (GitHub's ubuntu runners, macOS), Go sorts `::1` first (RFC 6724) and prints
+    // `dial tcp [::1]:<port>`, as the port does. That address is the only difference allowed.
+    let localhost_v6_first = gonet::Dialer::default()
+        .lookup_ip("localhost")
+        .ok()
+        .and_then(|ips| ips.first().map(|ip| !ip.is4()))
+        .unwrap_or(false);
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .unwrap()
         .filter_map(|e| {
@@ -227,6 +237,11 @@ fn aws_cases() {
         let s = |v: &Value| v.as_str().map(str::to_string);
         let norm_os_err = |opt: &Option<String>| -> Option<String> {
             opt.as_ref().map(|e| {
+                let e = &if localhost_v6_first {
+                    e.replace("dial tcp [::1]:", "dial tcp 127.0.0.1:")
+                } else {
+                    e.clone()
+                };
                 if cfg!(target_os = "macos") {
                     let mut s = e.replace("dial tcp [::1]:", "dial tcp 127.0.0.1:");
                     for suffix in [

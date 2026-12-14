@@ -554,9 +554,17 @@ mod tests {
 
     #[test]
     fn cache_names() {
-        // sha1("my-sso") = ...
-        let p = sso_cache_file("/h", "my-sso");
-        assert!(p.starts_with("/h/.aws/sso/cache/") && p.ends_with(".json"));
+        // Go's `filepath.Join`: separators are `/` on unix and backslashes on windows.
+        assert_eq!(
+            sso_cache_file("/h", "my-sso"),
+            gosys::filepath::join(&[
+                "/h",
+                ".aws",
+                "sso",
+                "cache",
+                "0ad374308c5a4e22f723adf10145eafad7c4031c.json"
+            ])
+        );
     }
 
     #[test]

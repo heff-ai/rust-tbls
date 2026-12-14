@@ -406,7 +406,10 @@ mod tests {
         );
     }
 
+    // Only `runs_the_command` (unix) uses it.
+    #[cfg(unix)]
     struct NoHttp;
+    #[cfg(unix)]
     impl crate::Transport for NoHttp {
         fn round_trip(
             &self,
