@@ -1,0 +1,8 @@
+#!/bin/sh
+echo "argv0=${0##*/} argc=$#"
+for a in "$@"; do printf '[%s]\n' "$a"; done
+echo "RTBLS_DSN=$RTBLS_DSN"
+echo "RTBLS_CONFIG_PATH=$RTBLS_CONFIG_PATH"
+if [ -n "$RTBLS_SCHEMA" ]; then echo "RTBLS_SCHEMA=set ${RTBLS_SCHEMA%%RTBLS_SCHEMA*}"; head -c 300 "$RTBLS_SCHEMA"; echo; else echo "RTBLS_SCHEMA=unset"; fi
+if [ "$1" = "stdin" ]; then echo "stdin:"; cat; fi
+echo "to-stderr" >&2

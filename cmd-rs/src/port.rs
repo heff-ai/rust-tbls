@@ -1,7 +1,7 @@
 //! Port of `version/version.go` and `cmd/version.go`.
 
 /// `version.Name`.
-pub const NAME: &str = "tbls";
+pub const NAME: &str = "rtbls";
 /// `version.Version`.
 pub const VERSION: &str = "1.97.1";
 

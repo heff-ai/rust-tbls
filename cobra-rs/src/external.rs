@@ -231,7 +231,7 @@ fn create_temp(env: &Env) -> Result<(std::fs::File, PathBuf), Vec<u8>> {
     if !prefix.ends_with(b"/") && prefix.last() != Some(&sep) {
         prefix.push(sep);
     }
-    prefix.extend_from_slice(b"TBLS_SCHEMA");
+    prefix.extend_from_slice(b"RTBLS_SCHEMA");
     let state = std::collections::hash_map::RandomState::new();
     for attempt in 0u32..10000 {
         let mut h = state.build_hasher();
@@ -317,11 +317,11 @@ impl External {
         cfg.load(config_path, &opts).map_err(go)?;
         let mut vars = vec![
             (
-                "TBLS_DSN".to_string(),
+                "RTBLS_DSN".to_string(),
                 os_string(bytes(&cfg.dsn.url, escaped)),
             ),
             (
-                "TBLS_CONFIG_PATH".to_string(),
+                "RTBLS_CONFIG_PATH".to_string(),
                 os_string(bytes(&cfg.path, escaped)),
             ),
         ];
@@ -337,7 +337,7 @@ impl External {
                     m.into_bytes()
                 };
                 warning = [
-                    b"Warning: TBLS_SCHEMA is not set because the schema could not be loaded: "
+                    b"Warning: RTBLS_SCHEMA is not set because the schema could not be loaded: "
                         .as_slice(),
                     &text,
                     b"\n",
@@ -367,7 +367,7 @@ impl External {
                         &path_error_bytes("write", path.as_os_str().as_encoded_bytes(), &e),
                     ));
                 }
-                vars.push(("TBLS_SCHEMA".to_string(), path.clone().into_os_string()));
+                vars.push(("RTBLS_SCHEMA".to_string(), path.clone().into_os_string()));
                 schema_file = Some(path);
             }
         }

@@ -2,7 +2,7 @@
 //! order cobra sorts them (`EnableCommandSorting`, `SortFlags`).
 
 /// `version.Name`.
-pub const NAME: &str = "tbls";
+pub const NAME: &str = "rtbls";
 /// `version.Version` (`version/version.go`).
 pub const VERSION: &str = "1.97.1";
 
@@ -122,10 +122,10 @@ const FLAG_DISTANCE: Flag = int(
 
 /// `cmd/root.go:216-221`.
 pub const ROOT: Command = Command {
-    name: "tbls",
-    use_: "tbls",
-    short: "tbls is a CI-Friendly tool for document a database, written in Go.",
-    long: "tbls is a CI-Friendly tool for document a database, written in Go.",
+    name: "rtbls",
+    use_: "rtbls",
+    short: "rtbls is a CI-friendly tool for documenting a database, written in Rust.",
+    long: "rtbls is a CI-friendly tool for documenting a database, written in Rust.",
     flags: &[FLAG_CONFIG, FLAG_DSN, FLAG_WHEN],
     args: ArgsRule::Arbitrary,
     valid_args: &[],
@@ -142,13 +142,13 @@ pub const COMPLETION: Command = Command {
 To configure your shell to load completions for each session
 
 # bash
-echo '. <(tbls completion bash)' > ~/.bashrc
+echo '. <(rtbls completion bash)' > ~/.bashrc
 
 # zsh
-tbls completion zsh > $fpath[1]/_tbls
+rtbls completion zsh > $fpath[1]/_rtbls
 
 # fish
-tbls completion fish ~/.config/fish/completions/tbls.fish
+rtbls completion fish ~/.config/fish/completions/rtbls.fish
 ",
     flags: &[s("out", Some(b'o'), "output file path")],
     args: ArgsRule::Completion,
@@ -162,7 +162,7 @@ pub const COVERAGE: Command = Command {
     name: "coverage",
     use_: "coverage [DSN]",
     short: "measure document coverage",
-    long: "'tbls coverage' measure document coverage.",
+    long: "'rtbls coverage' measure document coverage.",
     flags: &[
         FLAG_CONFIG,
         FLAG_DSN,
@@ -180,7 +180,7 @@ pub const DIFF: Command = Command {
     name: "diff",
     use_: "diff [DSN] [DSN_OR_DOC_PATH]",
     short: "diff database and ( document or database )",
-    long: "'tbls diff' shows the difference between database schema and ( generated document or other database schema ).",
+    long: "'rtbls diff' shows the difference between database schema and ( generated document or other database schema ).",
     flags: &[
         FLAG_ADJUST,
         FLAG_CONFIG,
@@ -203,7 +203,7 @@ pub const DOC: Command = Command {
     name: "doc",
     use_: "doc [DSN] [DOC_PATH]",
     short: "document a database",
-    long: "'tbls doc' analyzes a database and generate document in GitHub Friendly Markdown format.",
+    long: "'rtbls doc' analyzes a database and generate document in GitHub Friendly Markdown format.",
     flags: &[
         FLAG_ADJUST,
         s("base-url", Some(b'b'), "base url for links"),
@@ -240,7 +240,7 @@ pub const HELP: Command = Command {
     use_: "help [command]",
     short: "Help about any command",
     long: "Help provides help for any command in the application.
-Simply type tbls help [path to command] for full details.",
+Simply type rtbls help [path to command] for full details.",
     flags: &[],
     args: ArgsRule::Arbitrary,
     valid_args: &[],
@@ -253,7 +253,7 @@ pub const LINT: Command = Command {
     name: "lint",
     use_: "lint [DSN] [DOC_PATH]",
     short: "check database document",
-    long: "'tbls lint' check database document.",
+    long: "'rtbls lint' check database document.",
     flags: &[FLAG_CONFIG, FLAG_DSN, FLAG_WHEN],
     args: ArgsRule::Arbitrary,
     valid_args: &[],
@@ -288,7 +288,7 @@ pub const OUT: Command = Command {
     name: "out",
     use_: "out [DSN]",
     short: "analyzes a database and output",
-    long: "'tbls out' analyzes a database and output.",
+    long: "'rtbls out' analyzes a database and output.",
     flags: &[
         FLAG_CONFIG,
         FLAG_DISTANCE,
@@ -323,8 +323,8 @@ pub const OUT: Command = Command {
 pub const VERSION_CMD: Command = Command {
     name: "version",
     use_: "version",
-    short: "print tbls version",
-    long: "print tbls version.",
+    short: "print rtbls version",
+    long: "print rtbls version.",
     flags: &[],
     args: ArgsRule::Arbitrary,
     valid_args: &[],
@@ -359,7 +359,7 @@ pub fn help_flag(cmd: &Command) -> Flag {
 
 fn help_usage(name: &str) -> &'static str {
     match name {
-        "tbls" => "help for tbls",
+        "rtbls" => "help for rtbls",
         "completion" => "help for completion",
         "coverage" => "help for coverage",
         "diff" => "help for diff",

@@ -583,7 +583,7 @@ fn invalid_dsn(urlstr: &str, u: &DbUrl) -> Result<Error> {
 pub fn analyze_with_ext_driver(urlstr: &str, path_env: &str) -> Result<Analysis> {
     let u = neturl::parse(urlstr)?;
     let scheme = u.scheme;
-    match look_path(&format!("tbls-driver-{scheme}"), path_env) {
+    match look_path(&format!("rtbls-driver-{scheme}"), path_env) {
         // exec.Command looks a bare name up again, and exec.LookPath (unlike safeexec)
         // refuses a match in the current directory (ErrDot), so Run fails
         // (`GODEBUG=execerrdot=0` is ignored, D6). windows: safeexec joins the PATH entry,
@@ -1099,7 +1099,7 @@ mod tests {
         let raw = std::ffi::OsStr::from_bytes(b"/nonexistent/\xff:/also/missing");
         let esc = escape_os(raw);
         assert_eq!(unescape_os(&esc), raw);
-        assert_eq!(look_path("tbls-driver-zz", &esc), None);
+        assert_eq!(look_path("rtbls-driver-zz", &esc), None);
     }
 
     /// Formerly declined: percent-decoded bytes that are not UTF-8 reach the driver DSN as
@@ -1136,7 +1136,7 @@ mod tests {
             &[base.as_os_str().as_bytes(), b"/d\xff"].concat(),
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let bin = dir.join("tbls-driver-zz");
+        let bin = dir.join("rtbls-driver-zz");
         std::fs::write(&bin, b"#!/bin/sh\n").unwrap();
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         let path = escape_os(dir.as_os_str());

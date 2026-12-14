@@ -1,0 +1,2 @@
+#!/bin/sh
+printf '{"name":"%s"}' "$RTBLS_DSN"

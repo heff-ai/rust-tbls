@@ -1,9 +1,9 @@
-#compdef tbls
-compdef _tbls tbls
+#compdef rtbls
+compdef _rtbls rtbls
 
-# zsh completion for tbls                                 -*- shell-script -*-
+# zsh completion for rtbls                                -*- shell-script -*-
 
-__tbls_debug()
+__rtbls_debug()
 {
     local file="$BASH_COMP_DEBUG_FILE"
     if [[ -n ${file} ]]; then
@@ -11,7 +11,7 @@ __tbls_debug()
     fi
 }
 
-_tbls()
+_rtbls()
 {
     local shellCompDirectiveError=1
     local shellCompDirectiveNoSpace=2
@@ -23,21 +23,21 @@ _tbls()
     local lastParam lastChar flagPrefix requestComp out directive comp lastComp noSpace keepOrder
     local -a completions
 
-    __tbls_debug "\n========= starting completion logic =========="
-    __tbls_debug "CURRENT: ${CURRENT}, words[*]: ${words[*]}"
+    __rtbls_debug "\n========= starting completion logic =========="
+    __rtbls_debug "CURRENT: ${CURRENT}, words[*]: ${words[*]}"
 
     # The user could have moved the cursor backwards on the command-line.
     # We need to trigger completion from the $CURRENT location, so we need
     # to truncate the command-line ($words) up to the $CURRENT location.
     # (We cannot use $CURSOR as its value does not work when a command is an alias.)
     words=("${=words[1,CURRENT]}")
-    __tbls_debug "Truncated words[*]: ${words[*]},"
+    __rtbls_debug "Truncated words[*]: ${words[*]},"
 
     lastParam=${words[-1]}
     lastChar=${lastParam[-1]}
-    __tbls_debug "lastParam: ${lastParam}, lastChar: ${lastChar}"
+    __rtbls_debug "lastParam: ${lastParam}, lastChar: ${lastChar}"
 
-    # For zsh, when completing a flag with an = (e.g., tbls -n=<TAB>)
+    # For zsh, when completing a flag with an = (e.g., rtbls -n=<TAB>)
     # completions must be prefixed with the flag
     setopt local_options BASH_REMATCH
     if [[ "${lastParam}" =~ '-.*=' ]]; then
@@ -50,22 +50,22 @@ _tbls()
     if [ "${lastChar}" = "" ]; then
         # If the last parameter is complete (there is a space following it)
         # We add an extra empty parameter so we can indicate this to the go completion code.
-        __tbls_debug "Adding extra empty parameter"
+        __rtbls_debug "Adding extra empty parameter"
         requestComp="${requestComp} \"\""
     fi
 
-    __tbls_debug "About to call: eval ${requestComp}"
+    __rtbls_debug "About to call: eval ${requestComp}"
 
     # Use eval to handle any environment variables and such
     out=$(eval ${requestComp} 2>/dev/null)
-    __tbls_debug "completion output: ${out}"
+    __rtbls_debug "completion output: ${out}"
 
     # Extract the directive integer following a : from the last line
     local lastLine
     while IFS='\n' read -r line; do
         lastLine=${line}
     done < <(printf "%s\n" "${out[@]}")
-    __tbls_debug "last line: ${lastLine}"
+    __rtbls_debug "last line: ${lastLine}"
 
     if [ "${lastLine[1]}" = : ]; then
         directive=${lastLine[2,-1]}
@@ -75,16 +75,16 @@ _tbls()
         out=${out[1,-$suffix]}
     else
         # There is no directive specified.  Leave $out as is.
-        __tbls_debug "No directive found.  Setting do default"
+        __rtbls_debug "No directive found.  Setting do default"
         directive=0
     fi
 
-    __tbls_debug "directive: ${directive}"
-    __tbls_debug "completions: ${out}"
-    __tbls_debug "flagPrefix: ${flagPrefix}"
+    __rtbls_debug "directive: ${directive}"
+    __rtbls_debug "completions: ${out}"
+    __rtbls_debug "flagPrefix: ${flagPrefix}"
 
     if [ $((directive & shellCompDirectiveError)) -ne 0 ]; then
-        __tbls_debug "Completion received error. Ignoring completions."
+        __rtbls_debug "Completion received error. Ignoring completions."
         return
     fi
 
@@ -95,11 +95,11 @@ _tbls()
     while IFS='\n' read -r comp; do
         # Check if this is an activeHelp statement (i.e., prefixed with $activeHelpMarker)
         if [ "${comp[1,$endIndex]}" = "$activeHelpMarker" ];then
-            __tbls_debug "ActiveHelp found: $comp"
+            __rtbls_debug "ActiveHelp found: $comp"
             comp="${comp[$startIndex,-1]}"
             if [ -n "$comp" ]; then
                 compadd -x "${comp}"
-                __tbls_debug "ActiveHelp will need delimiter"
+                __rtbls_debug "ActiveHelp will need delimiter"
                 hasActiveHelp=1
             fi
 
@@ -116,7 +116,7 @@ _tbls()
             local tab="$(printf '\t')"
             comp=${comp//$tab/:}
 
-            __tbls_debug "Adding completion: ${comp}"
+            __rtbls_debug "Adding completion: ${comp}"
             completions+=${comp}
             lastComp=$comp
         fi
@@ -127,19 +127,19 @@ _tbls()
     # - file completion will be performed (so there will be choices after the activeHelp)
     if [ $hasActiveHelp -eq 1 ]; then
         if [ ${#completions} -ne 0 ] || [ $((directive & shellCompDirectiveNoFileComp)) -eq 0 ]; then
-            __tbls_debug "Adding activeHelp delimiter"
+            __rtbls_debug "Adding activeHelp delimiter"
             compadd -x "--"
             hasActiveHelp=0
         fi
     fi
 
     if [ $((directive & shellCompDirectiveNoSpace)) -ne 0 ]; then
-        __tbls_debug "Activating nospace."
+        __rtbls_debug "Activating nospace."
         noSpace="-S ''"
     fi
 
     if [ $((directive & shellCompDirectiveKeepOrder)) -ne 0 ]; then
-        __tbls_debug "Activating keep order."
+        __rtbls_debug "Activating keep order."
         keepOrder="-V"
     fi
 
@@ -156,17 +156,17 @@ _tbls()
         done
         filteringCmd+=" ${flagPrefix}"
 
-        __tbls_debug "File filtering command: $filteringCmd"
+        __rtbls_debug "File filtering command: $filteringCmd"
         _arguments '*:filename:'"$filteringCmd"
     elif [ $((directive & shellCompDirectiveFilterDirs)) -ne 0 ]; then
         # File completion for directories only
         local subdir
         subdir="${completions[1]}"
         if [ -n "$subdir" ]; then
-            __tbls_debug "Listing directories in $subdir"
+            __rtbls_debug "Listing directories in $subdir"
             pushd "${subdir}" >/dev/null 2>&1
         else
-            __tbls_debug "Listing directories in ."
+            __rtbls_debug "Listing directories in ."
         fi
 
         local result
@@ -177,17 +177,17 @@ _tbls()
         fi
         return $result
     else
-        __tbls_debug "Calling _describe"
+        __rtbls_debug "Calling _describe"
         if eval _describe $keepOrder "completions" completions $flagPrefix $noSpace; then
-            __tbls_debug "_describe found some completions"
+            __rtbls_debug "_describe found some completions"
 
             # Return the success of having called _describe
             return 0
         else
-            __tbls_debug "_describe did not find completions."
-            __tbls_debug "Checking if we should do file completion."
+            __rtbls_debug "_describe did not find completions."
+            __rtbls_debug "Checking if we should do file completion."
             if [ $((directive & shellCompDirectiveNoFileComp)) -ne 0 ]; then
-                __tbls_debug "deactivating file completion"
+                __rtbls_debug "deactivating file completion"
 
                 # We must return an error code here to let zsh know that there were no
                 # completions found by _describe; this is what will trigger other
@@ -196,7 +196,7 @@ _tbls()
                 return 1
             else
                 # Perform file completion
-                __tbls_debug "Activating file completion"
+                __rtbls_debug "Activating file completion"
 
                 # We must return the result of this command, so it must be the
                 # last command, or else we must store its result to return it.
@@ -207,6 +207,6 @@ _tbls()
 }
 
 # don't run the completion function when being source-ed or eval-ed
-if [ "$funcstack[1]" = "_tbls" ]; then
-    _tbls
+if [ "$funcstack[1]" = "_rtbls" ]; then
+    _rtbls
 fi

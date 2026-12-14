@@ -483,23 +483,23 @@ mod tests {
                 other => panic!("{other:?}"),
             }
         };
-        let d = run(&[b"tbls", b"x\xffy"]);
+        let d = run(&[b"rtbls", b"x\xffy"]);
         assert_eq!(
             d.stderr,
-            b"Error: unknown command \"x\xffy\" for \"tbls\"\nRun 'tbls --help' for usage.\n"
+            b"Error: unknown command \"x\xffy\" for \"rtbls\"\nRun 'rtbls --help' for usage.\n"
         );
         assert_eq!(d.code, 1);
-        let d = run(&[b"tbls", b"-\x80"]);
+        let d = run(&[b"rtbls", b"-\x80"]);
         assert_eq!(d.stderr, b"Error: unknown flag: '-\x80'\n");
-        let d = run(&[b"tbls", b"completion", b"\xfe"]);
+        let d = run(&[b"rtbls", b"completion", b"\xfe"]);
         assert_eq!(
             d.stdout,
-            b"invalid argument \"\\xfe\" for \"tbls completion\"\n"
+            b"invalid argument \"\\xfe\" for \"rtbls completion\"\n"
         );
-        let d = run(&[b"tbls", b"version", b"\xff"]);
+        let d = run(&[b"rtbls", b"version", b"\xff"]);
         assert_eq!(d.stdout, format!("{VERSION}\n").into_bytes());
         // A command that runs hands its values on escaped.
-        let words: Vec<Vec<u8>> = [b"tbls".as_slice(), b"out", b"-o", b"o\xff"]
+        let words: Vec<Vec<u8>> = [b"rtbls".as_slice(), b"out", b"-o", b"o\xff"]
             .iter()
             .map(|b| b.to_vec())
             .collect();

@@ -1,2 +1,2 @@
-Error: unknown command "nosuchcommand" for "tbls"
-Run 'tbls --help' for usage.
+Error: unknown command "nosuchcommand" for "rtbls"
+Run 'rtbls --help' for usage.

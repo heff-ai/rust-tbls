@@ -206,7 +206,7 @@ pub fn install_panic_hook() {
     std::panic::set_hook(Box::new(|info| {
         let bt = Backtrace::force_capture();
         let text = format!(
-            "DEBUG: the Rust tbls panicked (a bug in the port): {}\nbacktrace:\n{}",
+            "DEBUG: rtbls panicked: {}\nbacktrace:\n{}",
             redact(&info.to_string()),
             trim_backtrace(&redact(&bt.to_string()))
         );

@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 pub const DEFAULT_DOC_PATH: &str = "dbdoc";
 /// Go `config.DefaultConfigFilePaths`.
 pub const DEFAULT_CONFIG_FILE_PATHS: [&str; 4] =
-    [".tbls.yml", "tbls.yml", ".tbls.yaml", "tbls.yaml"];
+    [".rtbls.yml", "rtbls.yml", ".rtbls.yaml", "rtbls.yaml"];
 /// Go `config.DefaultERFormat`.
 pub const DEFAULT_ER_FORMAT: &str = "svg";
 /// Go `config.SupportERFormat`.
@@ -391,7 +391,7 @@ impl Config {
         let v = version::Version::parse(sv)?;
         if !cons.check(&v) {
             return Err(go_err(format!(
-                "the required tbls version for the configuration is '{}'. however, the running tbls version is '{}'",
+                "the required rtbls version for the configuration is '{}'. however, the running rtbls version is '{}'",
                 self.required_version, sv
             )));
         }
@@ -467,11 +467,11 @@ impl Config {
                 crate::argbytes::to_utf8(&v).unwrap_or_else(|| crate::argbytes::lossy(&v))
             }
         };
-        let dsn = text(getenv(env, "TBLS_DSN")?);
+        let dsn = text(getenv(env, "RTBLS_DSN")?);
         if !dsn.is_empty() {
             self.dsn.url = dsn;
         }
-        let doc_path = text(getenv(env, "TBLS_DOC_PATH")?);
+        let doc_path = text(getenv(env, "RTBLS_DOC_PATH")?);
         if !doc_path.is_empty() {
             self.doc_path = doc_path;
         }
@@ -487,7 +487,7 @@ impl Config {
     /// [`Config::load_config_file`] with an explicit environment lookup.
     pub fn load_config_file_with_env(&mut self, path: &str, env: EnvLookup<'_>) -> Result<()> {
         let mut path = path.to_string();
-        if path.is_empty() && getenv(env, "TBLS_DSN")?.is_empty() {
+        if path.is_empty() && getenv(env, "RTBLS_DSN")?.is_empty() {
             let mut paths = Vec::new();
             for p in DEFAULT_CONFIG_FILE_PATHS {
                 let full = gopath::join(&self.root, p);

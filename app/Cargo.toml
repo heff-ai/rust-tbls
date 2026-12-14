@@ -1,12 +1,12 @@
 [package]
-name = "tbls"
+name = "rtbls"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "tbls in pure Rust: a standalone binary"
+description = "rtbls: a standalone, pure-Rust database schema documentation tool"
 
 [[bin]]
-name = "tbls"
+name = "rtbls"
 path = "src/main.rs"
 
 [dependencies]
