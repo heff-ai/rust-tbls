@@ -213,11 +213,7 @@ fn aws_credential_providers_match_go() {
         }
         match (&got, exp["error"].as_str()) {
             (Err(Error::Go(e)), Some(want)) => {
-                let want_norm = if cfg!(target_os = "macos") {
-                    want.replace(" on 203.0.113.53:53: no such host", ": no such host")
-                } else {
-                    want.to_string()
-                };
+                let want_norm = with_host_dns(want);
                 assert_eq!(norm_rtt(&norm(e)), want_norm, "case {name}")
             }
             (Ok(s), None) => {
@@ -252,4 +248,35 @@ fn aws_credential_providers_match_go() {
     eprintln!(
         "MONGODB-AWS cases: {same} identical to Go, {declined} declined as listed, 0 different ({signed} signed payloads checked)"
     );
+}
+
+/// Go's resolver error texts name the DNS server the host's `/etc/resolv.conf` lists. The
+/// expected texts were recorded where that is `203.0.113.53` (which answers `no such host`).
+/// Elsewhere (a GitHub runner's `127.0.0.53`, macOS' libSystem resolver) Go prints what that
+/// host's resolver says, and so does the port: each recorded `lookup <host> on
+/// 203.0.113.53:53: no such host` becomes the lookup error Go's resolver (`gonet`) gives for
+/// `<host>` here. On the recording host the text is unchanged.
+fn with_host_dns(want: &str) -> String {
+    const REC: &str = " on 203.0.113.53:53: no such host";
+    let (mut out, mut rest) = (String::new(), want);
+    while let Some(end) = rest.find(REC) {
+        let head = &rest[..end];
+        match head.rfind("lookup ") {
+            Some(st) => {
+                let host = &head[st + "lookup ".len()..];
+                out.push_str(&head[..st]);
+                out.push_str(&match gonet::Dialer::default().lookup_ip(host) {
+                    Err(gonet::Error::Go(t)) => t,
+                    _ => format!("lookup {host}{REC}"),
+                });
+            }
+            None => {
+                out.push_str(head);
+                out.push_str(REC);
+            }
+        }
+        rest = &rest[end + REC.len()..];
+    }
+    out.push_str(rest);
+    out
 }
