@@ -2,6 +2,11 @@
 //! github.com/k1LoW/tbls with cobra v1.10.2 + pflag v1.0.9, whose doc/out/ls/lint/diff/coverage
 //! `RunE` print their parsed flags as `RUN <json>`; every other output is the real tbls') through
 //! `cobra-rs-probe`, in the same directory layout, `PATH` and environment.
+//!
+//! The recorded layout is Unix-only (`/bin/sh` plugin scripts, permission bits, `/usr/bin:/bin`
+//! `PATH`s), so the replay runs on Unix only.
+
+#![cfg(unix)]
 
 use std::collections::BTreeMap;
 use std::io::Write;

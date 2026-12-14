@@ -438,7 +438,7 @@ fn answers_and_dials() {
     assert_eq!(lookup(&d, "db"), "OK [127.0.0.1]");
     assert_eq!(
         text(d.dial("tcp6", &format!("db:{open}"))),
-        format!("dial tcp6: lookup db on 127.0.0.2:53: no such host")
+        "dial tcp6: lookup db on 127.0.0.2:53: no such host"
     );
     assert_eq!(
         text(d.dial("tcp4", &format!("v6:{open}"))),

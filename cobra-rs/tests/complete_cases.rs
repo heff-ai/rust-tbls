@@ -67,7 +67,14 @@ fn recorded_go_completions() {
     let root = base.display().to_string();
     let work = base.join("work");
     let log = work.join("dbg.log");
-    let (mut identical, mut declined) = (0, 0);
+    // `rtbls-gx` is mode 0610 (only the group may execute it). The Go original was recorded as
+    // root, which may execute any file with an execute bit; an unprivileged owner may not, so
+    // the cases that run it from the plugin directories cannot be replayed (e.g. on CI runners).
+    let gx_runnable = Command::new(base.join("plugins/rtbls-gx"))
+        .stdin(Stdio::null())
+        .output()
+        .is_ok();
+    let (mut identical, mut declined, mut root_only) = (0, 0, 0);
     let mut failures = Vec::new();
     for case in fx["cases"].as_array().unwrap() {
         let _ = std::fs::remove_file(&log);
@@ -77,6 +84,16 @@ fn recorded_go_completions() {
             .iter()
             .map(|a| a.as_str().unwrap())
             .collect();
+        let path_name = case["path"].as_str().unwrap();
+        if !gx_runnable
+            && args.get(1) == Some(&"gx")
+            && fx["paths"][path_name]
+                .as_str()
+                .is_some_and(|p| p.contains("$R/plugins"))
+        {
+            root_only += 1;
+            continue;
+        }
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_cobra-rs-probe"));
         cmd.args(&args)
             .current_dir(&work)
@@ -84,7 +101,7 @@ fn recorded_go_completions() {
             .env("HOME", &root)
             .env("LANG", "C")
             .stdin(Stdio::null());
-        if let Some(p) = fx["paths"][case["path"].as_str().unwrap()].as_str() {
+        if let Some(p) = fx["paths"][path_name].as_str() {
             cmd.env("PATH", p.replace("$R", &root));
         }
         for (k, v) in case["env"].as_object().unwrap() {
@@ -146,9 +163,12 @@ fn recorded_go_completions() {
     );
     // No declines: GODEBUG is ignored (D6); DEBUG's stack traces for `tbls __complete`
     // without arguments are 's diagnostic (above).
+    if root_only > 0 {
+        eprintln!("skipped {root_only} cases that run rtbls-gx (recorded as root)");
+    }
     assert!(
         identical > 9000 && declined == 0,
-        "identical {identical}, declined {declined}"
+        "identical {identical}, declined {declined}, root-only {root_only}"
     );
 }
 

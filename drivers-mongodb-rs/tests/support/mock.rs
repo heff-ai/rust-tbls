@@ -225,7 +225,14 @@ impl Drop for Mock {
     }
 }
 
+/// Unix domain sockets need a Unix host; `SCENARIOS` leaves out `unix` elsewhere.
+#[cfg(not(unix))]
+fn unix_relay(path: &'static str, _port: u16, _stop: Arc<AtomicBool>) {
+    panic!("mock unix socket {path}: Unix domain sockets need a Unix host");
+}
+
 /// Relay the connections of a Unix domain socket at `path` to 127.0.0.1:`port`.
+#[cfg(unix)]
 fn unix_relay(path: &'static str, port: u16, stop: Arc<AtomicBool>) {
     use std::os::unix::net::UnixListener;
     let _ = std::fs::remove_file(path);
@@ -1460,6 +1467,7 @@ pub const SCENARIOS: &[&str] = &[
     "ocsp",
     "retry",
     "lb",
+    #[cfg(unix)]
     "unix",
 ];
 

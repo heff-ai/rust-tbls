@@ -4,6 +4,11 @@
 //!
 //! The test changes the working directory to `tests/fixtures/fs` (relative DSNs resolve
 //! against it, as the probe ran there), so this file holds a single test.
+//!
+//! The fixture tree holds `/bin/sh` driver scripts and a Unix domain socket, so the test runs
+//! on Unix only.
+
+#![cfg(unix)]
 
 mod common;
 
