@@ -242,7 +242,7 @@ pub fn doc(
     if c.need_to_generate_er_images() && er.is_none() {
         // A caller error (`tbls doc` always passes output-gviz-rs's writer).
         return Err(Error::Go(format!(
-            "tbls: ER images ({}) need an ER image writer",
+            "rtbls: ER images ({}) need an ER image writer",
             c.er.format
         )));
     }
@@ -337,9 +337,9 @@ pub fn diff_schemas(
     let a = in_scope(s, || md.render_schema_bytes(s))?;
     let b = in_scope(s2, || md2.render_schema_bytes(s2))?;
     let mdsn_a = c.masked_dsn()?;
-    let from = format!("tbls doc {mdsn_a}");
+    let from = format!("rtbls doc {mdsn_a}");
     let mdsn_b = c2.masked_dsn()?;
-    let to = format!("tbls doc {mdsn_b}");
+    let to = format!("rtbls doc {mdsn_b}");
     push_diff_bytes(&mut diff, &a, &b, &label(s, &from), &label(s2, &to));
 
     let mut diffed: Vec<Vec<u8>> = Vec::new();
@@ -423,7 +423,7 @@ pub fn diff_schema_and_docs(
     let buf = md.render_schema(s)?;
     let a = read(&gopath::join(&full_path, "README.md"));
     let mdsn = c.masked_dsn()?;
-    let to = format!("tbls doc {mdsn}");
+    let to = format!("rtbls doc {mdsn}");
     let from = gopath::join(doc_path, "README.md");
     push_diff(&mut diff, &a, &schema_rs::gostr::go_bytes(&buf), &from, &to);
     diffed.push("README.md".into());

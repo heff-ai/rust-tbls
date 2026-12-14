@@ -1720,7 +1720,7 @@ fn ptr_method<'a>(r: &Val<'a>, _: &[V<'a>]) -> CallResult<'a> {
     // Every non-nil pointer of these types is an arena object (`GoData::ptr`), whose methods
     // `GoStruct::call_method` answers; no template value reaches this.
     Err(CallErr::Go(format!(
-        "tbls: method of a {} value that is not a schema object",
+        "rtbls: method of a {} value that is not a schema object",
         r.ty.name
     )))
 }

@@ -747,6 +747,7 @@ dependencies = [
  "datasource-rs",
  "godiag",
  "gohttp",
+ "gonet",
  "rustls",
  "rustls-rustcrypto",
  "schema-rs",
@@ -2361,6 +2362,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rtbls"
+version = "0.1.0"
+dependencies = [
+ "cmd-rs",
+ "cobra-rs",
+ "config-rs",
+ "godiag",
+ "gostdio",
+ "schema-rs",
+]
+
+[[package]]
 name = "rustc_version"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2794,18 +2807,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "tbls"
-version = "0.1.0"
-dependencies = [
- "cmd-rs",
- "cobra-rs",
- "config-rs",
- "godiag",
- "gostdio",
- "schema-rs",
 ]
 
 [[package]]

@@ -1029,7 +1029,7 @@ pub(super) fn refused_by_arity<'a>(_: &Val<'a>, _: &[V<'a>]) -> CallResult<'a> {
 
 /// An invariant of the port failed (never a Go behaviour).
 fn internal(why: &str) -> CallErr {
-    CallErr::Go(format!("tbls: internal error: {why}"))
+    CallErr::Go(format!("rtbls: internal error: {why}"))
 }
 
 /// `Viewpoints.Merge(in)` (value receiver): `vs[i] = in` for the first viewpoint with

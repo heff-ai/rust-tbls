@@ -478,7 +478,7 @@ impl ColType {
                 Ok(())
             }
             ColType::Opaque(t) => Err(bad(format!(
-                "column type {t}: reading its values is not implemented in this build of tbls"
+                "column type {t}: reading its values is not implemented in this build of rtbls"
             ))),
             _ => Ok(()),
         }
@@ -885,7 +885,7 @@ impl ColType {
             ColType::Opaque(t) => {
                 if rows != 0 {
                     return Err(bad(format!(
-                        "column type {t}: reading its values is not implemented in this build of tbls"
+                        "column type {t}: reading its values is not implemented in this build of rtbls"
                     )));
                 }
             }

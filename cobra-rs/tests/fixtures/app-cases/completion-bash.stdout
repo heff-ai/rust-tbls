@@ -1,6 +1,6 @@
-# bash completion for tbls                                 -*- shell-script -*-
+# bash completion for rtbls                                -*- shell-script -*-
 
-__tbls_debug()
+__rtbls_debug()
 {
     if [[ -n ${BASH_COMP_DEBUG_FILE:-} ]]; then
         echo "$*" >> "${BASH_COMP_DEBUG_FILE}"
@@ -9,13 +9,13 @@ __tbls_debug()
 
 # Homebrew on Macs have version 1.3 of bash-completion which doesn't include
 # _init_completion. This is a very minimal version of that function.
-__tbls_init_completion()
+__rtbls_init_completion()
 {
     COMPREPLY=()
     _get_comp_words_by_ref "$@" cur prev words cword
 }
 
-__tbls_index_of_word()
+__rtbls_index_of_word()
 {
     local w word=$1
     shift
@@ -27,7 +27,7 @@ __tbls_index_of_word()
     index=-1
 }
 
-__tbls_contains_word()
+__rtbls_contains_word()
 {
     local w word=$1; shift
     for w in "$@"; do
@@ -36,9 +36,9 @@ __tbls_contains_word()
     return 1
 }
 
-__tbls_handle_go_custom_completion()
+__rtbls_handle_go_custom_completion()
 {
-    __tbls_debug "${FUNCNAME[0]}: cur is ${cur}, words[*] is ${words[*]}, #words[@] is ${#words[@]}"
+    __rtbls_debug "${FUNCNAME[0]}: cur is ${cur}, words[*] is ${words[*]}, #words[@] is ${#words[@]}"
 
     local shellCompDirectiveError=1
     local shellCompDirectiveNoSpace=2
@@ -49,23 +49,23 @@ __tbls_handle_go_custom_completion()
     local out requestComp lastParam lastChar comp directive args
 
     # Prepare the command to request completions for the program.
-    # Calling ${words[0]} instead of directly tbls allows handling aliases
+    # Calling ${words[0]} instead of directly rtbls allows handling aliases
     args=("${words[@]:1}")
     # Disable ActiveHelp which is not supported for bash completion v1
-    requestComp="TBLS_ACTIVE_HELP=0 ${words[0]} __completeNoDesc ${args[*]}"
+    requestComp="RTBLS_ACTIVE_HELP=0 ${words[0]} __completeNoDesc ${args[*]}"
 
     lastParam=${words[$((${#words[@]}-1))]}
     lastChar=${lastParam:$((${#lastParam}-1)):1}
-    __tbls_debug "${FUNCNAME[0]}: lastParam ${lastParam}, lastChar ${lastChar}"
+    __rtbls_debug "${FUNCNAME[0]}: lastParam ${lastParam}, lastChar ${lastChar}"
 
     if [ -z "${cur}" ] && [ "${lastChar}" != "=" ]; then
         # If the last parameter is complete (there is a space following it)
         # We add an extra empty parameter so we can indicate this to the go method.
-        __tbls_debug "${FUNCNAME[0]}: Adding extra empty parameter"
+        __rtbls_debug "${FUNCNAME[0]}: Adding extra empty parameter"
         requestComp="${requestComp} \"\""
     fi
 
-    __tbls_debug "${FUNCNAME[0]}: calling ${requestComp}"
+    __rtbls_debug "${FUNCNAME[0]}: calling ${requestComp}"
     # Use eval to handle any environment variables and such
     out=$(eval "${requestComp}" 2>/dev/null)
 
@@ -77,23 +77,23 @@ __tbls_handle_go_custom_completion()
         # There is not directive specified
         directive=0
     fi
-    __tbls_debug "${FUNCNAME[0]}: the completion directive is: ${directive}"
-    __tbls_debug "${FUNCNAME[0]}: the completions are: ${out}"
+    __rtbls_debug "${FUNCNAME[0]}: the completion directive is: ${directive}"
+    __rtbls_debug "${FUNCNAME[0]}: the completions are: ${out}"
 
     if [ $((directive & shellCompDirectiveError)) -ne 0 ]; then
         # Error code.  No completion.
-        __tbls_debug "${FUNCNAME[0]}: received error from custom completion go code"
+        __rtbls_debug "${FUNCNAME[0]}: received error from custom completion go code"
         return
     else
         if [ $((directive & shellCompDirectiveNoSpace)) -ne 0 ]; then
             if [[ $(type -t compopt) = "builtin" ]]; then
-                __tbls_debug "${FUNCNAME[0]}: activating no space"
+                __rtbls_debug "${FUNCNAME[0]}: activating no space"
                 compopt -o nospace
             fi
         fi
         if [ $((directive & shellCompDirectiveNoFileComp)) -ne 0 ]; then
             if [[ $(type -t compopt) = "builtin" ]]; then
-                __tbls_debug "${FUNCNAME[0]}: activating no file completion"
+                __rtbls_debug "${FUNCNAME[0]}: activating no file completion"
                 compopt +o default
             fi
         fi
@@ -109,7 +109,7 @@ __tbls_handle_go_custom_completion()
         done
 
         filteringCmd="_filedir $fullFilter"
-        __tbls_debug "File filtering command: $filteringCmd"
+        __rtbls_debug "File filtering command: $filteringCmd"
         $filteringCmd
     elif [ $((directive & shellCompDirectiveFilterDirs)) -ne 0 ]; then
         # File completion for directories only
@@ -117,10 +117,10 @@ __tbls_handle_go_custom_completion()
         # Use printf to strip any trailing newline
         subdir=$(printf "%s" "${out}")
         if [ -n "$subdir" ]; then
-            __tbls_debug "Listing directories in $subdir"
-            __tbls_handle_subdirs_in_dir_flag "$subdir"
+            __rtbls_debug "Listing directories in $subdir"
+            __rtbls_handle_subdirs_in_dir_flag "$subdir"
         else
-            __tbls_debug "Listing directories in ."
+            __rtbls_debug "Listing directories in ."
             _filedir -d
         fi
     else
@@ -130,9 +130,9 @@ __tbls_handle_go_custom_completion()
     fi
 }
 
-__tbls_handle_reply()
+__rtbls_handle_reply()
 {
-    __tbls_debug "${FUNCNAME[0]}"
+    __rtbls_debug "${FUNCNAME[0]}"
     local comp
     case $cur in
         -*)
@@ -160,7 +160,7 @@ __tbls_handle_reply()
 
                 local index flag
                 flag="${cur%=*}"
-                __tbls_index_of_word "${flag}" "${flags_with_completion[@]}"
+                __rtbls_index_of_word "${flag}" "${flags_with_completion[@]}"
                 COMPREPLY=()
                 if [[ ${index} -ge 0 ]]; then
                     PREFIX=""
@@ -184,7 +184,7 @@ __tbls_handle_reply()
 
     # check if we are handling a flag with special work handling
     local index
-    __tbls_index_of_word "${prev}" "${flags_with_completion[@]}"
+    __rtbls_index_of_word "${prev}" "${flags_with_completion[@]}"
     if [[ ${index} -ge 0 ]]; then
         ${flags_completion[${index}]}
         return
@@ -201,7 +201,7 @@ __tbls_handle_reply()
         completions+=("${must_have_one_noun[@]}")
     elif [[ -n "${has_completion_function}" ]]; then
         # if a go completion function is provided, defer to that function
-        __tbls_handle_go_custom_completion
+        __rtbls_handle_go_custom_completion
     fi
     if [[ ${#must_have_one_flag[@]} -ne 0 ]]; then
         completions+=("${must_have_one_flag[@]}")
@@ -217,9 +217,9 @@ __tbls_handle_reply()
     fi
 
     if [[ ${#COMPREPLY[@]} -eq 0 ]]; then
-        if declare -F __tbls_custom_func >/dev/null; then
+        if declare -F __rtbls_custom_func >/dev/null; then
             # try command name qualified custom func
-            __tbls_custom_func
+            __rtbls_custom_func
         else
             # otherwise fall back to unqualified for compatibility
             declare -F __custom_func >/dev/null && __custom_func
@@ -239,21 +239,21 @@ __tbls_handle_reply()
 }
 
 # The arguments should be in the form "ext1|ext2|extn"
-__tbls_handle_filename_extension_flag()
+__rtbls_handle_filename_extension_flag()
 {
     local ext="$1"
     _filedir "@(${ext})"
 }
 
-__tbls_handle_subdirs_in_dir_flag()
+__rtbls_handle_subdirs_in_dir_flag()
 {
     local dir="$1"
     pushd "${dir}" >/dev/null 2>&1 && _filedir -d && popd >/dev/null 2>&1 || return
 }
 
-__tbls_handle_flag()
+__rtbls_handle_flag()
 {
-    __tbls_debug "${FUNCNAME[0]}: c is $c words[c] is ${words[c]}"
+    __rtbls_debug "${FUNCNAME[0]}: c is $c words[c] is ${words[c]}"
 
     # if a command required a flag, and we found it, unset must_have_one_flag()
     local flagname=${words[c]}
@@ -264,13 +264,13 @@ __tbls_handle_flag()
         flagname=${flagname%=*} # strip everything after the =
         flagname="${flagname}=" # but put the = back
     fi
-    __tbls_debug "${FUNCNAME[0]}: looking for ${flagname}"
-    if __tbls_contains_word "${flagname}" "${must_have_one_flag[@]}"; then
+    __rtbls_debug "${FUNCNAME[0]}: looking for ${flagname}"
+    if __rtbls_contains_word "${flagname}" "${must_have_one_flag[@]}"; then
         must_have_one_flag=()
     fi
 
     # if you set a flag which only applies to this command, don't show subcommands
-    if __tbls_contains_word "${flagname}" "${local_nonpersistent_flags[@]}"; then
+    if __rtbls_contains_word "${flagname}" "${local_nonpersistent_flags[@]}"; then
       commands=()
     fi
 
@@ -287,8 +287,8 @@ __tbls_handle_flag()
     fi
 
     # skip the argument to a two word flag
-    if [[ ${words[c]} != *"="* ]] && __tbls_contains_word "${words[c]}" "${two_word_flags[@]}"; then
-        __tbls_debug "${FUNCNAME[0]}: found a flag ${words[c]}, skip the next argument"
+    if [[ ${words[c]} != *"="* ]] && __rtbls_contains_word "${words[c]}" "${two_word_flags[@]}"; then
+        __rtbls_debug "${FUNCNAME[0]}: found a flag ${words[c]}, skip the next argument"
         c=$((c+1))
         # if we are looking for a flags value, don't show commands
         if [[ $c -eq $cword ]]; then
@@ -300,13 +300,13 @@ __tbls_handle_flag()
 
 }
 
-__tbls_handle_noun()
+__rtbls_handle_noun()
 {
-    __tbls_debug "${FUNCNAME[0]}: c is $c words[c] is ${words[c]}"
+    __rtbls_debug "${FUNCNAME[0]}: c is $c words[c] is ${words[c]}"
 
-    if __tbls_contains_word "${words[c]}" "${must_have_one_noun[@]}"; then
+    if __rtbls_contains_word "${words[c]}" "${must_have_one_noun[@]}"; then
         must_have_one_noun=()
-    elif __tbls_contains_word "${words[c]}" "${noun_aliases[@]}"; then
+    elif __rtbls_contains_word "${words[c]}" "${noun_aliases[@]}"; then
         must_have_one_noun=()
     fi
 
@@ -314,55 +314,55 @@ __tbls_handle_noun()
     c=$((c+1))
 }
 
-__tbls_handle_command()
+__rtbls_handle_command()
 {
-    __tbls_debug "${FUNCNAME[0]}: c is $c words[c] is ${words[c]}"
+    __rtbls_debug "${FUNCNAME[0]}: c is $c words[c] is ${words[c]}"
 
     local next_command
     if [[ -n ${last_command} ]]; then
         next_command="_${last_command}_${words[c]//:/__}"
     else
         if [[ $c -eq 0 ]]; then
-            next_command="_tbls_root_command"
+            next_command="_rtbls_root_command"
         else
             next_command="_${words[c]//:/__}"
         fi
     fi
     c=$((c+1))
-    __tbls_debug "${FUNCNAME[0]}: looking for ${next_command}"
+    __rtbls_debug "${FUNCNAME[0]}: looking for ${next_command}"
     declare -F "$next_command" >/dev/null && $next_command
 }
 
-__tbls_handle_word()
+__rtbls_handle_word()
 {
     if [[ $c -ge $cword ]]; then
-        __tbls_handle_reply
+        __rtbls_handle_reply
         return
     fi
-    __tbls_debug "${FUNCNAME[0]}: c is $c words[c] is ${words[c]}"
+    __rtbls_debug "${FUNCNAME[0]}: c is $c words[c] is ${words[c]}"
     if [[ "${words[c]}" == -* ]]; then
-        __tbls_handle_flag
-    elif __tbls_contains_word "${words[c]}" "${commands[@]}"; then
-        __tbls_handle_command
+        __rtbls_handle_flag
+    elif __rtbls_contains_word "${words[c]}" "${commands[@]}"; then
+        __rtbls_handle_command
     elif [[ $c -eq 0 ]]; then
-        __tbls_handle_command
-    elif __tbls_contains_word "${words[c]}" "${command_aliases[@]}"; then
+        __rtbls_handle_command
+    elif __rtbls_contains_word "${words[c]}" "${command_aliases[@]}"; then
         # aliashash variable is an associative array which is only supported in bash > 3.
         if [[ -z "${BASH_VERSION:-}" || "${BASH_VERSINFO[0]:-}" -gt 3 ]]; then
             words[c]=${aliashash[${words[c]}]}
-            __tbls_handle_command
+            __rtbls_handle_command
         else
-            __tbls_handle_noun
+            __rtbls_handle_noun
         fi
     else
-        __tbls_handle_noun
+        __rtbls_handle_noun
     fi
-    __tbls_handle_word
+    __rtbls_handle_word
 }
 
-_tbls_completion()
+_rtbls_completion()
 {
-    last_command="tbls_completion"
+    last_command="rtbls_completion"
 
     command_aliases=()
 
@@ -394,9 +394,9 @@ _tbls_completion()
     noun_aliases=()
 }
 
-_tbls_coverage()
+_rtbls_coverage()
 {
-    last_command="tbls_coverage"
+    last_command="rtbls_coverage"
 
     command_aliases=()
 
@@ -434,9 +434,9 @@ _tbls_coverage()
     noun_aliases=()
 }
 
-_tbls_diff()
+_rtbls_diff()
 {
-    last_command="tbls_diff"
+    last_command="rtbls_diff"
 
     command_aliases=()
 
@@ -476,9 +476,9 @@ _tbls_diff()
     noun_aliases=()
 }
 
-_tbls_doc()
+_rtbls_doc()
 {
-    last_command="tbls_doc"
+    last_command="rtbls_doc"
 
     command_aliases=()
 
@@ -552,9 +552,9 @@ _tbls_doc()
     noun_aliases=()
 }
 
-_tbls_help()
+_rtbls_help()
 {
-    last_command="tbls_help"
+    last_command="rtbls_help"
 
     command_aliases=()
 
@@ -573,9 +573,9 @@ _tbls_help()
     noun_aliases=()
 }
 
-_tbls_lint()
+_rtbls_lint()
 {
-    last_command="tbls_lint"
+    last_command="rtbls_lint"
 
     command_aliases=()
 
@@ -607,9 +607,9 @@ _tbls_lint()
     noun_aliases=()
 }
 
-_tbls_ls()
+_rtbls_ls()
 {
-    last_command="tbls_ls"
+    last_command="rtbls_ls"
 
     command_aliases=()
 
@@ -661,9 +661,9 @@ _tbls_ls()
     noun_aliases=()
 }
 
-_tbls_out()
+_rtbls_out()
 {
-    last_command="tbls_out"
+    last_command="rtbls_out"
 
     command_aliases=()
 
@@ -733,9 +733,9 @@ _tbls_out()
     noun_aliases=()
 }
 
-_tbls_version()
+_rtbls_version()
 {
-    last_command="tbls_version"
+    last_command="rtbls_version"
 
     command_aliases=()
 
@@ -753,9 +753,9 @@ _tbls_version()
     noun_aliases=()
 }
 
-_tbls_root_command()
+_rtbls_root_command()
 {
-    last_command="tbls"
+    last_command="rtbls"
 
     command_aliases=()
 
@@ -798,7 +798,7 @@ _tbls_root_command()
     noun_aliases=()
 }
 
-__start_tbls()
+__start_rtbls()
 {
     local cur prev words cword split
     declare -A flaghash 2>/dev/null || :
@@ -806,7 +806,7 @@ __start_tbls()
     if declare -F _init_completion >/dev/null 2>&1; then
         _init_completion -s || return
     else
-        __tbls_init_completion -n "=" || return
+        __rtbls_init_completion -n "=" || return
     fi
 
     local c=0
@@ -816,7 +816,7 @@ __start_tbls()
     local local_nonpersistent_flags=()
     local flags_with_completion=()
     local flags_completion=()
-    local commands=("tbls")
+    local commands=("rtbls")
     local command_aliases=()
     local must_have_one_flag=()
     local must_have_one_noun=()
@@ -825,13 +825,13 @@ __start_tbls()
     local nouns=()
     local noun_aliases=()
 
-    __tbls_handle_word
+    __rtbls_handle_word
 }
 
 if [[ $(type -t compopt) = "builtin" ]]; then
-    complete -o default -F __start_tbls tbls
+    complete -o default -F __start_rtbls rtbls
 else
-    complete -o default -o nospace -F __start_tbls tbls
+    complete -o default -o nospace -F __start_rtbls rtbls
 fi
 
 # ex: ts=4 sw=4 et filetype=sh

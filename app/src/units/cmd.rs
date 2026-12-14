@@ -146,6 +146,6 @@ fn stdout(bytes: &[u8], code: u8, checked: bool) -> u8 {
 /// port bug, not a Go answer).
 fn internal_error(reason: &str) -> ExitCode {
     cmd_rs::golog::flush();
-    stderr(format!("tbls: internal error: {reason}\n").as_bytes());
+    stderr(format!("rtbls: internal error: {reason}\n").as_bytes());
     ExitCode::from(1)
 }

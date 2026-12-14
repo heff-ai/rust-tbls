@@ -4,6 +4,11 @@
 //!
 //! The test changes the working directory to `tests/fixtures/fs` (relative DSNs resolve
 //! against it, as the probe ran there), so this file holds a single test.
+//!
+//! The fixture tree holds `/bin/sh` driver scripts and a Unix domain socket, so the test runs
+//! on Unix only.
+
+#![cfg(unix)]
 
 mod common;
 
@@ -204,7 +209,7 @@ impl Tally {
 /// Run an external driver as `AnalyzeWithExtDriver` does and return what Go returns.
 fn run_ext(bin: &str, url: &str) -> Result<Value, Error> {
     let out = Command::new(bin)
-        .env("TBLS_DSN", url)
+        .env("RTBLS_DSN", url)
         .output()
         .map_err(|e| Error::Unsupported(e.to_string()))?;
     if !out.status.success() {

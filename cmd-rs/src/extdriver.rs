@@ -26,7 +26,7 @@ pub fn analyze(
     } else {
         url.as_bytes().to_vec()
     };
-    env.push([b"TBLS_DSN=".as_slice(), &url].concat());
+    env.push([b"RTBLS_DSN=".as_slice(), &url].concat());
     // The driver writes to fd 2 itself: what Go's package init functions wrote
     // (DATABRICKS_LOG_LEVEL) must be on stderr before it.
     crate::golog::flush();

@@ -308,7 +308,7 @@ impl Mysql {
                         re(&RE_AI)?.replace_all(&table_def, "").into_owned()
                     } else {
                         re(&RE_AI)?
-                            .replace_all(&table_def, " AUTO_INCREMENT=[Redacted by tbls]")
+                            .replace_all(&table_def, " AUTO_INCREMENT=[Redacted by rtbls]")
                             .into_owned()
                     };
                 }

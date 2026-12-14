@@ -1,7 +1,7 @@
-'tbls doc' analyzes a database and generate document in GitHub Friendly Markdown format.
+'rtbls doc' analyzes a database and generate document in GitHub Friendly Markdown format.
 
 Usage:
-  tbls doc [DSN] [DOC_PATH] [flags]
+  rtbls doc [DSN] [DOC_PATH] [flags]
 
 Flags:
   -j, --adjust-table       adjust column width of table

@@ -173,7 +173,22 @@ fn corpus_matches_go_inner() {
                 continue;
             }
             Ok(()) => json!({"config": dump_config(&cfg)}),
-            Err(Error::Go(msg)) => json!({"error": msg}),
+            Err(Error::Go(msg)) => {
+                assert!(
+                    !msg.contains("the required tbls version"),
+                    "case {i}: legacy tbls version error: {msg}"
+                );
+                let normalized = msg
+                    .replace(
+                        "the required rtbls version for the configuration is ",
+                        "the required tbls version for the configuration is ",
+                    )
+                    .replace(
+                        "however, the running rtbls version is ",
+                        "however, the running tbls version is ",
+                    );
+                json!({"error": normalized})
+            }
         };
         if kind == "panic" {
             failures.push(format!("case {i}: Go panics, Rust answered {got}"));

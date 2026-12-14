@@ -2,6 +2,11 @@
 //! github.com/k1LoW/tbls with cobra v1.10.2 + pflag v1.0.9, whose doc/out/ls/lint/diff/coverage
 //! `RunE` print their parsed flags as `RUN <json>`; every other output is the real tbls') through
 //! `cobra-rs-probe`, in the same directory layout, `PATH` and environment.
+//!
+//! The recorded layout is Unix-only (`/bin/sh` plugin scripts, permission bits, `/usr/bin:/bin`
+//! `PATH`s), so the replay runs on Unix only.
+
+#![cfg(unix)]
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -23,7 +28,7 @@ fn copy_plugins(dst: &Path) {
         }
         let to = dst.join(&name);
         std::fs::copy(e.path(), &to).unwrap();
-        set_mode(&to, if name == "tbls-nox" { 0o644 } else { 0o755 });
+        set_mode(&to, if name == "rtbls-nox" { 0o644 } else { 0o755 });
     }
 }
 
@@ -82,10 +87,10 @@ fn setup(root: &Path, case: &Value) -> (PathBuf, Vec<(String, String)>) {
         "plain" => Some("/usr/bin:/bin".into()),
         "ext" => {
             copy_plugins(&root.join("plugins"));
-            copy_plugins(&work.join("tbls-foo"));
-            copy_plugins(&work.join("tbls-."));
-            for p in ["tbls-foo/bar", "tbls-./x"] {
-                std::fs::copy(format!("{FIXTURES}/plugins/tbls-foo"), work.join(p)).unwrap();
+            copy_plugins(&work.join("rtbls-foo"));
+            copy_plugins(&work.join("rtbls-."));
+            for p in ["rtbls-foo/bar", "rtbls-./x"] {
+                std::fs::copy(format!("{FIXTURES}/plugins/rtbls-foo"), work.join(p)).unwrap();
                 set_mode(&work.join(p), 0o755);
             }
             Some(format!("{r}/plugins:/usr/bin:/bin"))
@@ -131,9 +136,9 @@ fn setup(root: &Path, case: &Value) -> (PathBuf, Vec<(String, String)>) {
 fn norm_tmp(s: &str) -> String {
     let mut out = String::new();
     let mut rest = s;
-    while let Some(i) = rest.find("TBLS_SCHEMA") {
-        out.push_str(&rest[..i + "TBLS_SCHEMA".len()]);
-        rest = rest[i + "TBLS_SCHEMA".len()..].trim_start_matches(|c: char| c.is_ascii_digit());
+    while let Some(i) = rest.find("RTBLS_SCHEMA") {
+        out.push_str(&rest[..i + "RTBLS_SCHEMA".len()]);
+        rest = rest[i + "RTBLS_SCHEMA".len()..].trim_start_matches(|c: char| c.is_ascii_digit());
         out.push_str("<N>");
     }
     out.push_str(rest);

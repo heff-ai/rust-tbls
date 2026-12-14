@@ -25,6 +25,8 @@ datasource-rs = { path = "../datasource-rs" }
 serde_json = "1"
 # PEM parsing of the test certificates.
 gohttp = { path = "../crates/gohttp" }
+# Which address the host's resolver lists first for `localhost` (Go's dial error names it).
+gonet = { path = "../crates/gonet" }
 # The test endpoints' TLS (same versions as crates/gohttp).
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
 rustls-rustcrypto = { version = "=0.1.0-pre.0", default-features = false, features = ["std", "tls12"] }
