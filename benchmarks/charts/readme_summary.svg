@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="664" viewBox="0 0 900 664" role="img" aria-label="Benchmark summary: rtbls versus upstream tbls">
+<style>
+  .bg{fill:#ffffff} .t{fill:#1f2328;font:16px sans-serif} .b{fill:#1f2328;font:bold 16px sans-serif}
+  .s{fill:#59636e;font:13px sans-serif} .sec{fill:#59636e;font:bold 13px sans-serif;letter-spacing:1px}
+  .hd{fill:#1f2328;font:bold 15px sans-serif} .g{stroke:#d1d9e0;stroke-width:1}
+  .win{fill:#1a7f37;font:bold 18px sans-serif} .win2{fill:#1a7f37;font:bold 16px sans-serif}
+  .bad{fill:#cf222e;font:bold 16px sans-serif} .badn{fill:#cf222e;font:italic 13px sans-serif}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#0d1117} .t,.b,.hd{fill:#e6edf3} .s,.sec{fill:#9198a1} .g{stroke:#30363d}
+    .win,.win2{fill:#56d364} .bad,.badn{fill:#ff7b72}
+  }
+</style>
+<rect class="bg" width="900" height="664"/>
+<text class="hd" x="16" y="36">Workload</text>
+<text class="hd" x="262" y="36">Go</text>
+<text class="hd" x="394" y="36">Rust</text>
+<text class="hd" x="516" y="36">Rust is</text>
+<text class="hd" x="692" y="36">Peak memory, Go to Rust</text>
+<line class="g" x1="16" x2="884" y1="50" y2="50"/>
+<text class="sec" x="16" y="74">WARM STARTUP</text>
+<line class="g" x1="16" x2="884" y1="84" y2="84"/>
+<text class="t" x="16" y="110">rtbls version</text>
+<text class="t" x="262" y="110">74.7 ms</text>
+<text class="t" x="394" y="110">3.92 ms</text>
+<text class="win" x="516" y="110">19× faster</text>
+<text class="t" x="692" y="110">64 → 7 MB</text>
+<text class="b" x="692" y="128">9× less</text>
+<line class="g" x1="16" x2="884" y1="134" y2="134"/>
+<text class="t" x="16" y="160">Cold startup</text>
+<text class="t" x="262" y="160">243.9 ms</text>
+<text class="t" x="394" y="160">16.6 ms</text>
+<text class="win" x="516" y="160">15× faster</text>
+<text class="t" x="692" y="160">64 → 7 MB</text>
+<text class="b" x="692" y="178">9× less</text>
+<line class="g" x1="16" x2="884" y1="184" y2="184"/>
+<text class="t" x="16" y="210">doc without ER</text>
+<text class="t" x="262" y="210">89.0 ms</text>
+<text class="t" x="394" y="210">7.37 ms</text>
+<text class="win" x="516" y="210">12× faster</text>
+<text class="t" x="692" y="210">67 → 10 MB</text>
+<text class="b" x="692" y="228">6.7× less</text>
+<line class="g" x1="16" x2="884" y1="234" y2="234"/>
+<text class="t" x="16" y="260">doc with SVG ER</text>
+<text class="t" x="262" y="260">2.29 s</text>
+<text class="t" x="394" y="260">1.30 s</text>
+<text class="win2" x="516" y="260">1.8× faster</text>
+<text class="t" x="692" y="260">108 → 26 MB</text>
+<text class="b" x="692" y="278">4.2× less</text>
+<line class="g" x1="16" x2="884" y1="284" y2="284"/>
+<text class="sec" x="16" y="308">LARGE SCHEMA (5,096 TABLES)</text>
+<line class="g" x1="16" x2="884" y1="318" y2="318"/>
+<text class="t" x="16" y="344">out -t xlsx</text>
+<text class="bad" x="262" y="344">did not finish</text>
+<text class="badn" x="262" y="362">killed after 45 min</text>
+<text class="t" x="394" y="344">7.62 s</text>
+<text class="win" x="516" y="344">&gt;350× faster</text>
+<text class="t" x="692" y="344">&gt;1.5 GB → 861 MB</text>
+<text class="b" x="692" y="362">&gt;1.7× less</text>
+<line class="g" x1="16" x2="884" y1="376" y2="376"/>
+<text class="t" x="16" y="402">out -t csv</text>
+<text class="bad" x="262" y="402">did not finish</text>
+<text class="badn" x="262" y="420">killed after 45 min</text>
+<text class="t" x="394" y="402">7.62 s</text>
+<text class="win" x="516" y="402">&gt;350× faster</text>
+<text class="t" x="692" y="402">&gt;1.5 GB → 861 MB</text>
+<text class="b" x="692" y="420">&gt;1.7× less</text>
+<line class="g" x1="16" x2="884" y1="434" y2="434"/>
+<text class="t" x="16" y="460">Whole-schema SVG ER</text>
+<text class="t" x="262" y="460">12.4 min</text>
+<text class="t" x="394" y="460">1.6 min</text>
+<text class="win2" x="516" y="460">7.6× faster</text>
+<text class="t" x="692" y="460">684 → 559 MB</text>
+<text class="b" x="692" y="478">1.2× less</text>
+<line class="g" x1="16" x2="884" y1="484" y2="484"/>
+<text class="t" x="16" y="510">doc with SVG ER (json://)</text>
+<text class="t" x="262" y="510">15 min</text>
+<text class="t" x="394" y="510">2.7 min</text>
+<text class="win2" x="516" y="510">5.6× faster</text>
+<text class="t" x="692" y="510">2,050 → 559 MB</text>
+<text class="b" x="692" y="528">3.7× less</text>
+<line class="g" x1="16" x2="884" y1="534" y2="534"/>
+<text class="sec" x="16" y="558">DISTRIBUTION</text>
+<line class="g" x1="16" x2="884" y1="568" y2="568"/>
+<text class="t" x="16" y="594">Stripped binary size</text>
+<text class="t" x="262" y="594">100.6 MB</text>
+<text class="t" x="394" y="594">37.6 MB</text>
+<text class="win2" x="516" y="594">2.7× smaller</text>
+<text class="t" x="692" y="594">29.1 MB with fat LTO</text>
+<text class="b" x="692" y="612">3.5× with fat LTO</text>
+<line class="g" x1="16" x2="884" y1="618" y2="618"/>
+<text class="s" x="16" y="648">Speedup = Go median ÷ Rust median wall time. Green marks Rust wins; red marks runs Go did not finish within 45 minutes.</text>
+</svg>
