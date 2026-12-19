@@ -1,0 +1,4 @@
+# Check out every file byte for byte on every platform. The differential tests compare
+# output with recorded fixtures exactly, and templates are embedded with include_str!; the
+# CRLF conversion of Windows checkouts (core.autocrlf) would change both.
+* -text

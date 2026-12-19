@@ -265,13 +265,8 @@ fn mock_servers_match_go() {
                             "x509: \u{201c}localhost\u{201d} certificate is not trusted",
                             "x509: certificate signed by unknown authority",
                         );
-                    let w = if cfg!(target_os = "macos") {
-                        norm_run(want)
-                            .replace(" on 203.0.113.53:53: no such host", ": no such host")
-                    } else {
-                        norm_run(want)
-                    };
-                    let ipv6_diff = !cfg!(target_os = "linux")
+                    let w = with_host_dns(&norm_run(want));
+                    let ipv6_diff = host_has_ipv6()
                         && ((w.contains("socket: address family not supported by protocol")
                             && g.contains("connect: connection refused"))
                             || g.replace("dial tcp [::1]:", "dial tcp 127.0.0.1:") == w);
@@ -317,4 +312,41 @@ fn mock_servers_match_go() {
     );
     assert!(only.is_some() || aws >= 2, "AWS vectors checked: {aws}");
     eprintln!("{same} identical to Go, {declined} declined, {aws} AWS signatures");
+}
+
+/// Go's resolver error texts name the DNS server the host's `/etc/resolv.conf` lists. The
+/// expected texts were recorded where that is `203.0.113.53` (which answers `no such host`).
+/// Elsewhere (a GitHub runner's `127.0.0.53`, macOS' libSystem resolver) Go prints what that
+/// host's resolver says, and so does the port: each recorded `lookup <host> on
+/// 203.0.113.53:53: no such host` becomes the lookup error Go's resolver (`gonet`) gives for
+/// `<host>` here. On the recording host the text is unchanged.
+fn with_host_dns(want: &str) -> String {
+    const REC: &str = " on 203.0.113.53:53: no such host";
+    let (mut out, mut rest) = (String::new(), want);
+    while let Some(end) = rest.find(REC) {
+        let head = &rest[..end];
+        match head.rfind("lookup ") {
+            Some(st) => {
+                let host = &head[st + "lookup ".len()..];
+                out.push_str(&head[..st]);
+                out.push_str(&match gonet::Dialer::default().lookup_ip(host) {
+                    Err(gonet::Error::Go(t)) => t,
+                    _ => format!("lookup {host}{REC}"),
+                });
+            }
+            None => {
+                out.push_str(head);
+                out.push_str(REC);
+            }
+        }
+        rest = &rest[end + REC.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Whether this host has IPv6 (the recording host has none: Go's dials to `::1` fail there
+/// with `socket: address family not supported by protocol` and `localhost` is `127.0.0.1`).
+fn host_has_ipv6() -> bool {
+    std::net::UdpSocket::bind("[::1]:0").is_ok()
 }
